@@ -9,6 +9,7 @@ from typing import Optional, Dict, Any
 from pydantic import BaseModel
 
 from app.core.db.session import get_db
+from app.core.dependencies import get_current_active_user
 from app.core.security import (
     generate_jwt_token,
     verify_password,
@@ -166,21 +167,14 @@ async def refresh_token(
 
 @auth_router.get("/me")
 async def get_current_user(
-    request: Request,
-    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
 ):
     """Get the current authenticated user."""
-    from app.core.dependencies import get_current_active_user
-    
-    try:
-        user = get_current_active_user(request=request, db=db)
-        return {
-            "id": str(user.id),
-            "username": user.username,
-            "email": user.email,
-            "full_name": user.full_name,
-            "role": user.role.value,
-            "is_active": user.is_active,
-        }
-    except Exception as e:
-        raise UnauthorizedError("Could not validate credentials")
+    return {
+        "id": str(current_user.id),
+        "username": current_user.username,
+        "email": current_user.email,
+        "full_name": current_user.full_name,
+        "role": current_user.role.value,
+        "is_active": current_user.is_active,
+    }
