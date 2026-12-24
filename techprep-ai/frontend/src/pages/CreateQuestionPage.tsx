@@ -455,7 +455,6 @@ export default function CreateQuestionPage() {
                   <input
                     type="checkbox"
                     {...register('is_frequently_asked', { value: false } as any)}
-                    unchecked
                     className="rounded border-slate-500"
                   />
                   <span className="text-slate-700 text-sm">No</span>
