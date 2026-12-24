@@ -2,10 +2,11 @@
 User registration, login, logout, and password management.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status, Response, Request, Form
+from fastapi import APIRouter, Depends, HTTPException, status, Response, Request, Body
 from sqlalchemy.orm import Session
 from uuid import UUID
 from typing import Optional, Dict, Any
+from pydantic import BaseModel
 
 from app.core.db.session import get_db
 from app.core.security import (
@@ -22,34 +23,44 @@ from app.repositories.user_repository import UserRepository
 auth_router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
+class UserRegister(BaseModel):
+    email: str
+    username: str
+    password: str
+    full_name: Optional[str] = None
+
+
+class UserLogin(BaseModel):
+    email: str
+    password: str
+    refresh_token: Optional[str] = None
+
+
 @auth_router.post("/register", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED)
 async def register_user(
-    email: str = Form(...),
-    username: str = Form(...),
-    password: str = Form(...),
-    full_name: Optional[str] = Form(None),
+    user_data: UserRegister = Body(...),
     db: Session = Depends(get_db),
 ):
     """Register a new user."""
     repo = UserRepository(db)
     
     # Check if email already exists
-    existing_user = repo.get_by_email(email)
+    existing_user = repo.get_by_email(user_data.email)
     if existing_user:
-        raise ConflictError(f"Email {email} already registered")
+        raise ConflictError(f"Email {user_data.email} already registered")
     
     # Check if username already exists
-    existing_username = repo.get_by_username(username)
+    existing_username = repo.get_by_username(user_data.username)
     if existing_username:
-        raise ConflictError(f"Username {username} already taken")
+        raise ConflictError(f"Username {user_data.username} already taken")
     
     # Create user
-    hashed_password = hash_password(password)
+    hashed_password = hash_password(user_data.password)
     user = repo.create(
-        username=username,
-        email=email,
+        username=user_data.username,
+        email=user_data.email,
         password_hash=hashed_password,
-        full_name=full_name,
+        full_name=user_data.full_name,
         role=UserRole.LEARNER,
     )
     
@@ -65,19 +76,17 @@ async def register_user(
 @auth_router.post("/login", response_model=Dict[str, Any])
 async def login(
     response: Response,
-    email: str = Form(...),
-    password: str = Form(...),
-    refresh_token: Optional[str] = Form(None),
+    user_data: UserLogin = Body(...),
     db: Session = Depends(get_db),
 ):
     """Authenticate a user and return tokens."""
     repo = UserRepository(db)
     
-    user = repo.get_by_email(email)
+    user = repo.get_by_email(user_data.email)
     if not user:
         raise UnauthorizedError("Invalid email or password")
     
-    if not verify_password(password, user.password_hash):
+    if not verify_password(user_data.password, user.password_hash):
         raise UnauthorizedError("Invalid email or password")
     
     if not user.is_active:
