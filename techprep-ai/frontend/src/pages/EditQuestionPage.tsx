@@ -1,585 +1,419 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useTechnologies, useCategories, useTopics, useQuestion, useUpdateQuestion } from '../hooks/useApi';
-import { Link, useParams, useNavigate } from 'react-router-dom';
-import { Loader2, Edit, Database, AlertCircle } from 'lucide-react';
+import { useQuestion, useQuestionOptions, useUpdateQuestion } from '../hooks/useApi';
+import { getErrorMessage } from '../lib/api';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 
 const questionSchema = z.object({
-  topic_id: z.string().min(1, 'Topic is required').optional(),
-  question: z.string().min(5, 'Question is required').max(2000).optional(),
+  topic_id: z.string().min(1, 'Topic is required'),
+  question: z.string().min(5, 'Question must be at least 5 characters').max(2000),
   short_answer: z.string().optional(),
   detailed_answer: z.string().optional(),
   practical_example: z.string().optional(),
   real_world_use_case: z.string().optional(),
   common_mistakes: z.string().optional(),
-  difficulty: z.enum(['beginner', 'intermediate', 'advanced', 'expert']).optional(),
-  question_type: z.enum(['theoretical', 'coding', 'scenario-based', 'system-design', 'debugging', 'multiple-choice', 'project-experience']).optional(),
+  difficulty: z.enum(['beginner', 'intermediate', 'advanced', 'expert']),
+  question_type: z.enum([
+    'theoretical',
+    'coding',
+    'scenario-based',
+    'system-design',
+    'debugging',
+    'multiple-choice',
+    'project-experience',
+  ]),
   experience_level: z.string().optional(),
-  estimated_reading_minutes: z.number().int().positive().optional(),
-  status: z.enum(['draft', 'published', 'archived']).optional(),
-  is_frequently_asked: z.boolean().optional(),
-  visibility: z.enum(['global', 'private']).optional(),
+  estimated_reading_minutes: z.coerce.number().int().positive(),
+  status: z.enum(['draft', 'published', 'archived']),
+  is_frequently_asked: z.boolean().default(false),
+  visibility: z.enum(['global', 'private']),
 });
 
 type QuestionFormData = z.infer<typeof questionSchema>;
 
 export default function EditQuestionPage() {
-  const { questionId } = useParams<{ questionId: string }>();
-  const { data: techData } = useTechnologies();
-  const { data: catData } = useCategories('');
-  const { data: topicData } = useTopics('');
-  const getMutation = useGetQuestion();
-  const createMutation = useCreateQuestion();
+  const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const { data: question, isLoading: questionLoading, error: questionError } = useQuestion(id || '');
+  const { data: options, isLoading: optionsLoading } = useQuestionOptions();
+  const updateMutation = useUpdateQuestion();
+
+  const [selectedTechnology, setSelectedTechnology] = useState<string>('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('');
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [selectedDifficulty, setSelectedDifficulty] = useState<string>('beginner');
-  const [question, setQuestion] = useState<any>(null);
-
-  // Extract data from parent scopes
-  const technologies = techData?.technologies || [];
-  const categories = catData?.categories || [];
-  const topics = topicData?.topics || [];
-
-  // Fetch question details when component mounts or id changes
-  useEffect(() => {
-    if (questionId) {
-      getMutation.mutate({ id: questionId });
-    }
-  }, [questionId, getMutation]);
-
-  useEffect(() => {
-    if (getMutation.data && questionId) {
-      const q = getMutation.data.question;
-      if (q) {
-        setQuestion(q);
-      }
-    }
-  }, [getMutation.data]);
 
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    reset,
+    setValue,
+    formState: { errors, isSubmitting },
   } = useForm<QuestionFormData>({
     resolver: zodResolver(questionSchema),
-    defaultValues: question ? {
-      topic_id: question.topic_id || '',
-      question: question.question,
-      short_answer: question.short_answer,
-      detailed_answer: question.detailed_answer,
-      practical_example: question.practical_example,
-      real_world_use_case: question.real_world_use_case,
-      common_mistakes: question.common_mistakes,
-      difficulty: question.difficulty,
-      question_type: question.question_type,
-      experience_level: question.experience_level,
-      estimated_reading_minutes: question.estimated_reading_minutes,
-      status: question.status,
-      is_frequently_asked: question.is_frequently_asked,
-      visibility: question.visibility,
-    } : {},
   });
 
-  const onSubmit = async (data: QuestionFormData) => {
-    setIsSubmitting(true);
-    setSuccess(false);
-    
-    try {
-      const result = await updateMutation.mutateAsync({
-        id: questionId,
-        topic_id: data.topic_id || '',
-        question: data.question || '',
-        short_answer: data.short_answer,
-        detailed_answer: data.detailed_answer,
-        practical_example: data.practical_example,
-        real_world_use_case: data.real_world_use_case,
-        common_mistakes: data.common_mistakes,
-        difficulty: data.difficulty || 'beginner',
-        question_type: data.question_type || 'theoretical',
-        experience_level: data.experience_level,
-        estimated_reading_minutes: data.estimated_reading_minutes || 5,
-        status: data.status || 'draft',
-        is_frequently_asked: data.is_frequently_asked || false,
-        visibility: data.visibility || 'global',
+  useEffect(() => {
+    if (question) {
+      setSelectedTechnology(question.technology_id || '');
+      setSelectedCategory(question.category_id || '');
+      reset({
+        topic_id: question.topic_id || '',
+        question: question.question || '',
+        short_answer: question.short_answer || '',
+        detailed_answer: question.detailed_answer || '',
+        practical_example: question.practical_example || '',
+        real_world_use_case: question.real_world_use_case || '',
+        common_mistakes: question.common_mistakes || '',
+        difficulty: question.difficulty || 'beginner',
+        question_type: question.question_type || 'theoretical',
+        experience_level: question.experience_level || '',
+        estimated_reading_minutes: question.estimated_reading_minutes || 5,
+        status: question.status || 'draft',
+        is_frequently_asked: Boolean(question.is_frequently_asked),
+        visibility: (question.visibility as 'global' | 'private') || 'global',
       });
-      
+    }
+  }, [question, reset]);
+
+  const technologies = options?.technologies || [];
+  const filteredCategories = useMemo(() => {
+    if (!selectedTechnology) return [];
+    return (options?.categories || []).filter((c) => c.technology_id === selectedTechnology);
+  }, [options, selectedTechnology]);
+
+  const filteredTopics = useMemo(() => {
+    if (!selectedCategory) return [];
+    return (options?.topics || []).filter((t) => t.category_id === selectedCategory);
+  }, [options, selectedCategory]);
+
+  const handleTechnologyChange = (value: string) => {
+    setSelectedTechnology(value);
+    setSelectedCategory('');
+    setValue('topic_id', '');
+  };
+
+  const handleCategoryChange = (value: string) => {
+    setSelectedCategory(value);
+    setValue('topic_id', '');
+  };
+
+  const onSubmit = async (data: QuestionFormData) => {
+    if (!id) return;
+    setSubmitError(null);
+    setSuccess(false);
+    try {
+      await updateMutation.mutateAsync({
+        id,
+        data: {
+          topic_id: data.topic_id,
+          question: data.question,
+          short_answer: data.short_answer,
+          detailed_answer: data.detailed_answer,
+          practical_example: data.practical_example,
+          real_world_use_case: data.real_world_use_case,
+          common_mistakes: data.common_mistakes,
+          difficulty: data.difficulty,
+          question_type: data.question_type,
+          experience_level: data.experience_level,
+          estimated_reading_minutes: data.estimated_reading_minutes,
+          status: data.status,
+          is_frequently_asked: data.is_frequently_asked,
+          visibility: data.visibility,
+        },
+      });
       setSuccess(true);
-      setIsSubmitting(false);
-      navigate('/questions', { replace: true });
+      setTimeout(() => navigate(`/questions/${id}`, { replace: true }), 400);
     } catch (err: any) {
-      setIsSubmitting(false);
-      setError(err.message || 'Failed to update question');
+      setSubmitError(getErrorMessage(err, 'Failed to update question'));
     }
   };
 
-  return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 flex items-center justify-center p-4">
-      <div className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl p-8">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-slate-900 mb-2">
-            {question ? 'Edit Question' : 'Question'}
-          </h1>
-          <p className="text-slate-600">
-            {question ? 'Update interview question details' : 'Add a new question'}
-          </p>
-        </div>
+  if (questionLoading || optionsLoading) {
+    return (
+      <div className="flex justify-center items-center min-h-[300px]">
+        <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+      </div>
+    );
+  }
 
-        {/* Success State */}
-        {success && (
-          <div className="mb-6 p-4 bg-green-100 border border-green-200 rounded-lg">
-            <span className="text-green-600 text-sm">
-              Question updated successfully!
-            </span>
+  if (questionError || !question) {
+    return (
+      <div className="max-w-3xl mx-auto bg-red-50 border border-red-200 rounded-lg p-6 text-red-700">
+        <p className="font-medium">Failed to load question.</p>
+        <Link to="/questions" className="text-sm underline mt-2 inline-block">
+          Back to questions
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-3xl mx-auto">
+      <div className="mb-6 flex items-center gap-3">
+        <Link
+          to={`/questions/${id}`}
+          className="p-2 rounded-lg hover:bg-slate-200 text-slate-600 transition-colors"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </Link>
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Edit Question</h1>
+          <p className="text-sm text-slate-600">Update question details and save to PostgreSQL.</p>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 md:p-8">
+        {submitError && (
+          <div className="mb-6 p-3 bg-red-50 border border-red-200 rounded-lg flex items-center gap-2 text-red-700 text-sm">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{submitError}</span>
           </div>
         )}
 
-        {/* Form */}
-        {(!success || isSubmitting) && (
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-            {/* Topic Selection */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Topic
-              </label>
-              <div className="relative">
-                <div className="absolute left-3 top-3 h-5 w-5 text-slate-400">
-                  <Database className="h-4 w-4 text-slate-400" />
-                </div>
-                <select
-                  {...register('topic_id')}
-                  className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    errors.topic_id ? 'border-red-300' : 'border-slate-300'
-                  }`}
-                  required
-                  autoComplete="off"
-                >
-                  <option value="">Select a topic</option>
-                  {topics.map((topic: any) => (
-                    <option
-                      key={topic.id}
-                      value={topic.id}
-                      selected={question?.topic_id === topic.id}
-                    >
-                      {topic.name}
-                    </option>
-                  ))}
-                </select>
-                {errors.topic_id && (
-                  <p className="mt-1 text-sm text-red-600">{errors.topic_id.message}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Question Text */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Question
-              </label>
-              <p className="text-xs text-slate-500 mb-1">
-                The interview question text
-              </p>
-              <div className="relative">
-                <div className="absolute left-3 top-3 h-5 w-5 text-slate-400">
-                  <Edit className="h-4 w-4 text-slate-400" />
-                </div>
-                <textarea
-                  {...register('question')}
-                  rows={4}
-                  className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    errors.question ? 'border-red-300' : 'border-slate-300'
-                  }`}
-                  placeholder="Enter the interview question here..."
-                  defaultValue={question?.question || ''}
-                  required
-                  autoComplete="off"
-                />
-                {errors.question && (
-                  <p className="mt-1 text-sm text-red-600">{errors.question.message}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Short Answer */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Short Answer (optional)
-              </label>
-              <p className="text-xs text-slate-500 mb-1">
-                Brief one-paragraph answer
-              </p>
-              <div className="relative">
-                <div className="absolute left-3 top-3 h-5 w-5 text-slate-400">
-                  <Edit className="h-4 w-4 text-slate-400" />
-                </div>
-                <textarea
-                  {...register('short_answer', {})}
-                  rows={2}
-                  className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    errors.short_answer ? 'border-red-300' : 'border-slate-300'
-                  }`}
-                  placeholder="Brief answer summary..."
-                  defaultValue={question?.short_answer || ''}
-                  autoComplete="off"
-                />
-                {errors.short_answer && (
-                  <p className="mt-1 text-sm text-red-600">{errors.short_answer.message}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Detailed Answer */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Detailed Answer (optional)
-              </label>
-              <p className="text-xs text-slate-500 mb-1">
-                Comprehensive answer with explanation
-              </p>
-              <div className="relative">
-                <div className="absolute left-3 top-3 h-5 w-5 text-slate-400">
-                  <Edit className="h-4 w-4 text-slate-400" />
-                </div>
-                <textarea
-                  {...register('detailed_answer', {})}
-                  rows={5}
-                  className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    errors.detailed_answer ? 'border-red-300' : 'border-slate-300'
-                  }`}
-                  placeholder="Enter detailed answer with key points..."
-                  defaultValue={question?.detailed_answer || ''}
-                  autoComplete="off"
-                />
-                {errors.detailed_answer && (
-                  <p className="mt-1 text-sm text-red-600">{errors.detailed_answer.message}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Practical Example */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Practical Example (optional)
-              </label>
-              <p className="text-xs text-slate-500 mb-1">
-                Code example or scenario illustration
-              </p>
-              <div className="relative">
-                <div className="absolute left-3 top-3 h-5 w-5 text-slate-400">
-                  <Edit className="h-4 w-4 text-slate-400" />
-                </div>
-                <textarea
-                  {...register('practical_example', {})}
-                  rows={3}
-                  className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    errors.practical_example ? 'border-red-300' : 'border-slate-300'
-                  }`}
-                  placeholder="Code example or practical scenario..."
-                  defaultValue={question?.practical_example || ''}
-                  autoComplete="off"
-                />
-                {errors.practical_example && (
-                  <p className="mt-1 text-sm text-red-600">{errors.practical_example.message}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Real World Use Case */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Real World Use Case (optional)
-              </label>
-              <p className="text-xs text-slate-500 mb-1">
-                How this is used in production
-              </p>
-              <div className="relative">
-                <div className="absolute left-3 top-3 h-5 w-5 text-slate-400">
-                  <Edit className="h-4 w-4 text-slate-400" />
-                </div>
-                <textarea
-                  {...register('real_world_use_case', {})}
-                  rows={3}
-                  className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    errors.real_world_use_case ? 'border-red-300' : 'border-slate-300'
-                  }`}
-                  placeholder="Production use case..."
-                  defaultValue={question?.real_world_use_case || ''}
-                  autoComplete="off"
-                />
-                {errors.real_world_use_case && (
-                  <p className="mt-1 text-sm text-red-600">{errors.real_world_use_case.message}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Common Mistakes */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Common Mistakes (optional)
-              </label>
-              <p className="text-xs text-slate-500 mb-1">
-                Typical errors candidates make
-              </p>
-              <div className="relative">
-                <div className="absolute left-3 top-3 h-5 w-5 text-slate-400">
-                  <Edit className="h-4 w-4 text-slate-400" />
-                </div>
-                <textarea
-                  {...register('common_mistakes', {})}
-                  rows={3}
-                  className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    errors.common_mistakes ? 'border-red-300' : 'border-slate-300'
-                  }`}
-                  placeholder="Common pitfalls..."
-                  defaultValue={question?.common_mistakes || ''}
-                  autoComplete="off"
-                />
-                {errors.common_mistakes && (
-                  <p className="mt-1 text-sm text-red-600">{errors.common_mistakes.message}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Difficulty */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Difficulty
-              </label>
-              <div className="flex gap-2">
-                <select
-                  {...register('difficulty')}
-                  onChange={(e) => setSelectedDifficulty(e.target.value)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value="">Select difficulty</option>
-                  <option value="beginner" selected={question?.difficulty === 'beginner'}>
-                    Beginner
-                  </option>
-                  <option value="intermediate" selected={question?.difficulty === 'intermediate'}>
-                    Intermediate
-                  </option>
-                  <option value="advanced" selected={question?.difficulty === 'advanced'}>
-                    Advanced
-                  </option>
-                  <option value="expert" selected={question?.difficulty === 'expert'}>
-                    Expert
-                  </option>
-                </select>
-                {errors.difficulty && (
-                  <p className="mt-1 text-sm text-red-600">{errors.difficulty.message}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Question Type */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Question Type
-              </label>
-              <div className="flex gap-2">
-                <select
-                  {...register('question_type')}
-                  className="px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value="">Select question type</option>
-                  <option value="theoretical" selected={question?.question_type === 'theoretical'}>
-                    Theoretical
-                  </option>
-                  <option value="coding" selected={question?.question_type === 'coding'}>
-                    Coding
-                  </option>
-                  <option value="scenario-based" selected={question?.question_type === 'scenario-based'}>
-                    Scenario-Based
-                  </option>
-                  <option value="system-design" selected={question?.question_type === 'system-design'}>
-                    System Design
-                  </option>
-                  <option value="debugging" selected={question?.question_type === 'debugging'}>
-                    Debugging
-                  </option>
-                  <option value="multiple-choice" selected={question?.question_type === 'multiple-choice'}>
-                    Multiple Choice
-                  </option>
-                  <option value="project-experience" selected={question?.question_type === 'project-experience'}>
-                    Project Experience
-                  </option>
-                </select>
-                {errors.question_type && (
-                  <p className="mt-1 text-sm text-red-600">{errors.question_type.message}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Experience Level */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Experience Level (optional)
-              </label>
-              <p className="text-xs text-slate-500 mb-1">
-                Target experience level
-              </p>
-              <div className="relative">
-                <div className="absolute left-3 top-3 h-5 w-5 text-slate-400">
-                  <Edit className="h-4 w-4 text-slate-400" />
-                </div>
-                <input
-                  type="text"
-                  {...register('experience_level', {})}
-                  className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    errors.experience_level ? 'border-red-300' : 'border-slate-300'
-                  }`}
-                  placeholder="e.g. Mid-level, Senior"
-                  defaultValue={question?.experience_level || ''}
-                  autoComplete="off"
-                />
-                {errors.experience_level && (
-                  <p className="mt-1 text-sm text-red-600">{errors.experience_level.message}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Estimated Reading Minutes */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Estimated Reading Minutes
-              </label>
-              <div className="flex items-center gap-2">
-                <select
-                  {...register('estimated_reading_minutes')}
-                  className="px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value={5}>5 minutes</option>
-                  <option value={10}>10 minutes</option>
-                  <option value={15}>15 minutes</option>
-                  <option value={30}>30 minutes</option>
-                  <option value={question?.estimated_reading_minutes || 5} selected={question?.estimated_reading_minutes === 5}>
-                    {question?.estimated_reading_minutes || 5} minutes
-                  </option>
-                </select>
-                {errors.estimated_reading_minutes && (
-                  <p className="mt-1 text-sm text-red-600">{errors.estimated_reading_minutes.message}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Status */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Status
-              </label>
-              <div className="flex gap-2">
-                <label className="flex items-center gap-2 px-3 py-1 rounded-full border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
-                  <input
-                    type="radio"
-                    {...register('status', { value: 'draft' } as any)}
-                    value="draft"
-                    defaultChecked={question?.status !== 'published' && question?.status !== 'archived'}
-                    className="rounded border-slate-500"
-                  />
-                  <span className="text-slate-700 text-sm">Draft</span>
-                </label>
-                <label className="flex items-center gap-2 px-3 py-1 rounded-full border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
-                  <input
-                    type="radio"
-                    {...register('status', { value: 'published' } as any)}
-                    value="published"
-                    defaultChecked={question?.status === 'published'}
-                    className="rounded border-slate-500"
-                  />
-                  <span className="text-slate-700 text-sm">Published</span>
-                </label>
-                <label className="flex items-center gap-2 px-3 py-1 rounded-full border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
-                  <input
-                    type="radio"
-                    {...register('status', { value: 'archived' } as any)}
-                    value="archived"
-                    defaultChecked={question?.status === 'archived'}
-                    className="rounded border-slate-500"
-                  />
-                  <span className="text-slate-700 text-sm">Archived</span>
-                </label>
-              </div>
-            </div>
-
-            {/* Is Frequently Asked */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Frequently Asked
-              </label>
-              <div className="flex items-center gap-2">
-                <label className="flex items-center gap-2 px-3 py-1 rounded-full border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
-                  <input
-                    type="checkbox"
-                    {...register('is_frequently_asked', { value: true } as any)}
-                    defaultChecked={question?.is_frequently_asked || false}
-                    className="rounded border-slate-500"
-                  />
-                  <span className="text-slate-700 text-sm">Yes</span>
-                </label>
-                <label className="flex items-center gap-2 px-3 py-1 rounded-full border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
-                  <input
-                    type="checkbox"
-                    {...register('is_frequently_asked', { value: false } as any)}
-                    defaultChecked={!(question?.is_frequently_asked || false)}
-                    className="rounded border-slate-500"
-                  />
-                  <span className="text-slate-700 text-sm">No</span>
-                </label>
-              </div>
-            </div>
-
-            {/* Visibility */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Visibility
-              </label>
-              <div className="flex gap-2">
-                <label className="flex items-center gap-2 px-3 py-1 rounded-full border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
-                  <input
-                    type="radio"
-                    {...register('visibility', { value: 'global' } as any)}
-                    value="global"
-                    defaultChecked={question?.visibility !== 'private'}
-                    className="rounded border-slate-500"
-                  />
-                  <span className="text-slate-700 text-sm">Global</span>
-                </label>
-                <label className="flex items-center gap-2 px-3 py-1 rounded-full border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
-                  <input
-                    type="radio"
-                    {...register('visibility', { value: 'private' } as any)}
-                    value="private"
-                    defaultChecked={question?.visibility === 'private'}
-                    className="rounded border-slate-500"
-                  />
-                  <span className="text-slate-700 text-sm">Private</span>
-                </label>
-              </div>
-            </div>
-
-            {/* Submit Button */}
-            <div>
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className={`w-full py-2 px-4 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed`}
-              >
-                {isSubmitting ? (
-                  <span className="flex items-center justify-center gap-2">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Updating...
-                  </span>
-                ) : (
-                  'Update Question'
-                )}
-              </button>
-            </div>
-          </form>
+        {success && (
+          <div className="mb-6 p-3 bg-green-50 border border-green-200 rounded-lg flex items-center gap-2 text-green-700 text-sm">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>Question updated! Redirecting...</span>
+          </div>
         )}
+
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Technology *</label>
+              <select
+                value={selectedTechnology}
+                onChange={(e) => handleTechnologyChange(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">Select technology</option>
+                {technologies.map((tech) => (
+                  <option key={tech.id} value={tech.id}>
+                    {tech.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Category *</label>
+              <select
+                value={selectedCategory}
+                onChange={(e) => handleCategoryChange(e.target.value)}
+                disabled={!selectedTechnology}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100"
+              >
+                <option value="">Select category</option>
+                {filteredCategories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Topic *</label>
+              <select
+                {...register('topic_id')}
+                disabled={!selectedCategory}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100"
+              >
+                <option value="">Select topic</option>
+                {filteredTopics.map((topic) => (
+                  <option key={topic.id} value={topic.id}>
+                    {topic.name}
+                  </option>
+                ))}
+              </select>
+              {errors.topic_id && (
+                <p className="mt-1 text-xs text-red-600">{errors.topic_id.message}</p>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1.5">Question *</label>
+            <textarea
+              {...register('question')}
+              rows={3}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            />
+            {errors.question && (
+              <p className="mt-1 text-xs text-red-600">{errors.question.message}</p>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1.5">Short Answer</label>
+            <textarea
+              {...register('short_answer')}
+              rows={2}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1.5">Detailed Answer</label>
+            <textarea
+              {...register('detailed_answer')}
+              rows={4}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1.5">Practical Example</label>
+            <textarea
+              {...register('practical_example')}
+              rows={3}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono text-sm focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Real World Use Case</label>
+              <textarea
+                {...register('real_world_use_case')}
+                rows={3}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Common Mistakes</label>
+              <textarea
+                {...register('common_mistakes')}
+                rows={3}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Difficulty</label>
+              <select
+                {...register('difficulty')}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+              >
+                {(options?.difficulties || []).map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Question Type</label>
+              <select
+                {...register('question_type')}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+              >
+                {(options?.question_types || []).map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Experience Level</label>
+              <select
+                {...register('experience_level')}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">Any level</option>
+                {(options?.experience_levels || []).map((lvl) => (
+                  <option key={lvl} value={lvl}>
+                    {lvl}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Reading Time</label>
+              <select
+                {...register('estimated_reading_minutes')}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+              >
+                {(options?.reading_minutes || [5, 10, 15, 30]).map((mins) => (
+                  <option key={mins} value={mins}>
+                    {mins} minutes
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">Status</label>
+              <div className="flex flex-wrap gap-2">
+                {(options?.statuses || []).map((opt) => (
+                  <label
+                    key={opt.value}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 cursor-pointer hover:bg-slate-50 text-sm"
+                  >
+                    <input type="radio" {...register('status')} value={opt.value} />
+                    <span>{opt.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">Visibility</label>
+              <div className="flex flex-wrap gap-2">
+                {(options?.visibilities || []).map((opt) => (
+                  <label
+                    key={opt.value}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 cursor-pointer hover:bg-slate-50 text-sm"
+                  >
+                    <input type="radio" {...register('visibility')} value={opt.value} />
+                    <span>{opt.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-2">Options</label>
+              <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 cursor-pointer hover:bg-slate-50 text-sm">
+                <input type="checkbox" {...register('is_frequently_asked')} className="rounded" />
+                <span>Frequently Asked</span>
+              </label>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
+            <Link
+              to={`/questions/${id}`}
+              className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-50"
+            >
+              Cancel
+            </Link>
+            <button
+              type="submit"
+              disabled={isSubmitting || updateMutation.isPending}
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 disabled:opacity-50"
+            >
+              {(isSubmitting || updateMutation.isPending) && (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              )}
+              Save Changes
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

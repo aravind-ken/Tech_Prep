@@ -1,18 +1,3 @@
-export interface ApiResponse<T> {
-  success?: boolean;
-  message?: string;
-  data?: T;
-  error?: string;
-  detail?: string;
-}
-
-export interface PaginatedResponse<T> {
-  items: T[];
-  total: number;
-  page?: number;
-  limit?: number;
-}
-
 export interface User {
   id: string;
   username: string;
@@ -35,6 +20,8 @@ export interface Technology {
   visibility: 'global' | 'private';
   is_active: boolean;
   owner_id?: string;
+  category_count?: number;
+  question_count?: number;
   archived_at?: string;
   created_at?: string;
   updated_at?: string;
@@ -46,6 +33,8 @@ export interface Category {
   description?: string;
   display_order: number;
   technology_id: string;
+  technology_name?: string;
+  total_topics?: number;
   visibility: 'global' | 'private';
   is_active: boolean;
   created_at?: string;
@@ -53,7 +42,14 @@ export interface Category {
 }
 
 export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced' | 'expert';
-export type QuestionType = 'theoretical' | 'coding' | 'scenario-based' | 'system-design' | 'debugging' | 'multiple-choice' | 'project-experience';
+export type QuestionType =
+  | 'theoretical'
+  | 'coding'
+  | 'scenario-based'
+  | 'system-design'
+  | 'debugging'
+  | 'multiple-choice'
+  | 'project-experience';
 export type QuestionStatus = 'draft' | 'published' | 'archived';
 
 export interface CodeExample {
@@ -75,6 +71,31 @@ export interface Followup {
   display_order: number;
 }
 
+export interface QuestionOption {
+  id: string;
+  question_id: string;
+  option_text: string;
+  is_correct: boolean;
+  explanation?: string;
+  display_order: number;
+}
+
+export interface QuestionReference {
+  id: string;
+  question_id: string;
+  title: string;
+  source_url: string;
+  verified_at?: string;
+}
+
+export interface Tag {
+  id: string;
+  name: string;
+  slug: string;
+  owner_id?: string;
+  is_active?: boolean;
+}
+
 export interface Question {
   id: string;
   topic_id: string;
@@ -93,10 +114,16 @@ export interface Question {
   visibility: string;
   created_by?: string;
   topic_name?: string;
+  category_id?: string;
   category_name?: string;
+  technology_id?: string;
   technology_name?: string;
-  code_examples: CodeExample[];
-  followups: Followup[];
+  technology_slug?: string;
+  code_examples?: CodeExample[];
+  followups?: Followup[];
+  options?: QuestionOption[];
+  references?: QuestionReference[];
+  tags?: Tag[];
   created_at?: string;
   updated_at?: string;
 }
@@ -107,31 +134,44 @@ export interface Topic {
   description?: string;
   display_order: number;
   category_id: string;
+  category_name?: string;
+  technology_id?: string;
+  technology_name?: string;
+  question_count?: number;
   is_active: boolean;
   created_at?: string;
   updated_at?: string;
 }
 
-export interface Tag {
-  id: string;
-  name: string;
-  slug: string;
-  owner_id?: string;
-  is_active: boolean;
-}
-
 export interface Bookmark {
   id: string;
   question_id: string;
-  user_id: string;
-  created_at: string;
+  user_id?: string;
+  created_at?: string;
 }
 
-export interface UserNote {
-  id: string;
-  question_id: string;
-  user_id: string;
-  note: string;
-  created_at: string;
-  updated_at: string;
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+export interface QuestionMetaOptions {
+  technologies: { id: string; name: string; slug: string; visibility: string }[];
+  categories: { id: string; name: string; technology_id: string }[];
+  topics: { id: string; name: string; category_id: string }[];
+  tags: { id: string; name: string; slug: string }[];
+  difficulties: SelectOption[];
+  question_types: SelectOption[];
+  statuses: SelectOption[];
+  visibilities: SelectOption[];
+  experience_levels: string[];
+  reading_minutes: number[];
+}
+
+export interface SummaryStats {
+  technologies: number;
+  categories: number;
+  topics: number;
+  questions: number;
+  practice_sessions: number;
 }

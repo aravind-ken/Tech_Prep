@@ -2,13 +2,18 @@ import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useTechnologies, useCreateTechnology } from '../hooks/useApi';
+import { useCreateTechnology, useTechnologies } from '../hooks/useApi';
+import { getErrorMessage } from '../lib/api';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Loader2, Database, AlertCircle } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Loader2 } from 'lucide-react';
 
 const technologySchema = z.object({
   name: z.string().min(2, 'Technology name is required').max(120),
-  slug: z.string().min(2, 'Slug is required').max(120).regex(/^[a-z0-9-]+$/, 'Slug must contain only lowercase letters, numbers, and hyphens'),
+  slug: z
+    .string()
+    .min(2, 'Slug is required')
+    .max(120)
+    .regex(/^[a-z0-9-]+$/, 'Slug must contain only lowercase letters, numbers, and hyphens'),
   description: z.string().optional(),
   icon: z.string().optional(),
   colour: z.string().optional(),
@@ -17,279 +22,211 @@ const technologySchema = z.object({
 
 type TechnologyFormData = z.infer<typeof technologySchema>;
 
+const slugify = (val: string) =>
+  val
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-');
+
 export default function CreateTechnologyPage() {
-  const { data, isLoading, error } = useTechnologies();
+  const { data } = useTechnologies();
   const createMutation = useCreateTechnology();
   const navigate = useNavigate();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const [slugTouched, setSlugTouched] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
 
-  // Extract technology names from fetched data for reference
   const technologies = data?.technologies || [];
 
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    setValue,
+    formState: { errors, isSubmitting },
   } = useForm<TechnologyFormData>({
     resolver: zodResolver(technologySchema),
+    defaultValues: {
+      name: '',
+      slug: '',
+      description: '',
+      icon: 'code',
+      colour: 'blue',
+      visibility: 'global',
+    },
   });
 
-  const onSubmit = async (data: TechnologyFormData) => {
-    setIsSubmitting(true);
+  const onSubmit = async (formData: TechnologyFormData) => {
+    setSubmitError(null);
     setSuccess(false);
-    
+
+    const existing = technologies.find(
+      (t) =>
+        t.name.toLowerCase() === formData.name.trim().toLowerCase() ||
+        t.slug === formData.slug.trim()
+    );
+    if (existing) {
+      setSubmitError('A technology with this name or slug already exists.');
+      return;
+    }
+
     try {
-      // Check if technology with same name/slug already exists
-      const existing = technologies.find(
-        (t: any) => t.name.toLowerCase() === data.name.toLowerCase() || t.slug === data.slug
-      );
-      
-      if (existing) {
-        setIsSubmitting(false);
-        setError('A technology with this name or slug already exists');
-        return;
-      }
-      
       await createMutation.mutateAsync({
-        name: data.name,
-        slug: data.slug,
-        description: data.description,
-        icon: data.icon,
-        colour: data.colour,
-        visibility: data.visibility,
+        name: formData.name.trim(),
+        slug: formData.slug.trim(),
+        description: formData.description || undefined,
+        icon: formData.icon || undefined,
+        colour: formData.colour || undefined,
+        visibility: formData.visibility,
       });
-      
       setSuccess(true);
-      setIsSubmitting(false);
-      navigate('/technologies', { replace: true });
+      setTimeout(() => navigate('/technologies', { replace: true }), 400);
     } catch (err: any) {
-      setIsSubmitting(false);
-      setError(err.message || 'Failed to create technology');
+      setSubmitError(getErrorMessage(err, 'Failed to create technology'));
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl p-8">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-slate-900 mb-2">
-            Create Technology
-          </h1>
-          <p className="text-slate-600">
-            Add a new technical domain for interview preparation
-          </p>
+    <div className="max-w-2xl mx-auto">
+      <div className="mb-6 flex items-center gap-3">
+        <Link
+          to="/technologies"
+          className="p-2 rounded-lg hover:bg-slate-200 text-slate-600 transition-colors"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </Link>
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Create Technology</h1>
+          <p className="text-sm text-slate-600">Add a new technical domain to PostgreSQL.</p>
         </div>
+      </div>
 
-        {/* Success State */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 md:p-8">
         {success && (
-          <div className="mb-6 p-4 bg-green-100 border border-green-200 rounded-lg">
-            <span className="text-green-600 text-sm">
-              Technology created successfully!
-            </span>
+          <div className="mb-6 p-3 bg-green-50 border border-green-200 rounded-lg flex items-center gap-2 text-green-700 text-sm">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>Technology created successfully! Redirecting...</span>
           </div>
         )}
 
-        {/* Error State */}
-        {error && (
-          <div className="mb-6 p-3 bg-red-50 border border-red-200 rounded-lg flex items-center gap-3">
-            <AlertCircle className="h-5 w-5 text-red-500" />
-            <span className="text-red-700 text-sm">{error}</span>
+        {submitError && (
+          <div className="mb-6 p-3 bg-red-50 border border-red-200 rounded-lg flex items-center gap-2 text-red-700 text-sm">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{submitError}</span>
           </div>
         )}
 
-        {/* Form */}
-        {(!success || isSubmitting) && (
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-            {/* Technology Name */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Technology Name
-              </label>
-              <div className="relative">
-                <div className="absolute left-3 top-3 h-5 w-5 text-slate-400">
-                  <Plus className="h-4 w-4 text-slate-400" />
-                </div>
-                <input
-                  type="text"
-                  {...register('name')}
-                  className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    errors.name ? 'border-red-300' : 'border-slate-300'
-                  }`}
-                  placeholder="e.g. Python Engineer, AI Engineer"
-                  required
-                  autoComplete="off"
-                />
-                {errors.name && (
-                  <p className="mt-1 text-sm text-red-600">{errors.name.message}</p>
-                )}
-              </div>
-            </div>
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1.5">
+              Technology Name *
+            </label>
+            <input
+              type="text"
+              {...register('name', {
+                onChange: (e) => {
+                  if (!slugTouched) {
+                    setValue('slug', slugify(e.target.value), { shouldValidate: true });
+                  }
+                },
+              })}
+              className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
+                errors.name ? 'border-red-400' : 'border-slate-300'
+              }`}
+              placeholder="e.g. Kubernetes Engineer"
+            />
+            {errors.name && <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>}
+          </div>
 
-            {/* Slug */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Slug (URL identifier)
-              </label>
-              <p className="text-xs text-slate-500 mb-1">
-                Used in the URL (e.g., /technologies/python-engineer). Must be lowercase with hyphens.
-              </p>
-              <div className="relative">
-                <div className="absolute left-3 top-3 h-5 w-5 text-slate-400">
-                  <Plus className="h-4 w-4 text-slate-400" />
-                </div>
-                <input
-                  type="text"
-                  {...register('slug')}
-                  className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    errors.slug ? 'border-red-300' : 'border-slate-300'
-                  }`}
-                  placeholder="python-engineer, ai-engineer"
-                  required
-                  autoComplete="off"
-                />
-                {errors.slug && (
-                  <p className="mt-1 text-sm text-red-600">{errors.slug.message}</p>
-                )}
-              </div>
-            </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1.5">Slug *</label>
+            <input
+              type="text"
+              {...register('slug', { onChange: () => setSlugTouched(true) })}
+              className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${
+                errors.slug ? 'border-red-400' : 'border-slate-300'
+              }`}
+              placeholder="e.g. kubernetes-engineer"
+            />
+            {errors.slug && <p className="mt-1 text-xs text-red-600">{errors.slug.message}</p>}
+          </div>
 
-            {/* Description */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Description
-              </label>
-              <p className="text-xs text-slate-500 mb-1">
-                Optional description of what this technology covers
-              </p>
-              <div className="relative">
-                <div className="absolute left-3 top-3 h-5 w-5 text-slate-400">
-                  <Plus className="h-4 w-4 text-slate-400" />
-                </div>
-                <textarea
-                  {...register('description', {})}
-                  rows={3}
-                  className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    errors.description ? 'border-red-300' : 'border-slate-300'
-                  }`}
-                  placeholder="e.g. Interview questions for Python engineering roles"
-                  autoComplete="off"
-                />
-                {errors.description && (
-                  <p className="mt-1 text-sm text-red-600">{errors.description.message}</p>
-                )}
-              </div>
-            </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1.5">Description</label>
+            <textarea
+              {...register('description')}
+              rows={3}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              placeholder="What does this technology cover?"
+            />
+          </div>
 
-            {/* Icon */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Icon (optional)
-              </label>
-              <p className="text-xs text-slate-500 mb-1">
-                Lucide icon name or custom icon path
-              </p>
-              <div className="relative">
-                <div className="absolute left-3 top-3 h-5 w-5 text-slate-400">
-                  <Plus className="h-4 w-4 text-slate-400" />
-                </div>
-                <input
-                  type="text"
-                  {...register('icon', {})}
-                  className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    errors.icon ? 'border-red-300' : 'border-slate-300'
-                  }`}
-                  placeholder="code, database, etc."
-                  autoComplete="off"
-                />
-                {errors.icon && (
-                  <p className="mt-1 text-sm text-red-600">{errors.icon.message}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Colour */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Colour (optional, for UI tabs)
-              </label>
-              <p className="text-xs text-slate-500 mb-1">
-                Tailwind colour class (e.g., blue, purple, green)
-              </p>
-              <div className="relative">
-                <div className="absolute left-3 top-3 h-5 w-5 text-slate-400">
-                  <Plus className="h-4 w-4 text-slate-400" />
-                </div>
-                <input
-                  type="text"
-                  {...register('colour', {})}
-                  className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    errors.colour ? 'border-red-300' : 'border-slate-300'
-                  }`}
-                  placeholder="blue"
-                  autoComplete="off"
-                />
-                {errors.colour && (
-                  <p className="mt-1 text-sm text-red-600">{errors.colour.message}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Visibility */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Visibility
-              </label>
-              <div className="flex gap-2">
-                <label className="flex items-center gap-2 px-3 py-1 rounded-full border border-slate-300 ${
-                  (error || undefined) && errors.visibility ? 'border-red-300' : 'border-slate-300'
-                } focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
-                  <input
-                    type="radio"
-                    {...register('visibility', { value: 'global' } as any)}
-                    value="global"
-                    className="rounded border-slate-500"
-                  />
-                  <span className="text-slate-700 text-sm">Global</span>
-                </label>
-                <label className="flex items-center gap-2 px-3 py-1 rounded-full border border-slate-300 ${
-                  (error || undefined) && errors.visibility ? 'border-red-300' : 'border-slate-300'
-                } focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
-                  <input
-                    type="radio"
-                    {...register('visibility', { value: 'private' } as any)}
-                    value="private"
-                    className="rounded border-slate-500"
-                  />
-                  <span className="text-slate-700 text-sm">Private</span>
-                </label>
-              </div>
-              {errors.visibility && (
-                <p className="mt-1 text-sm text-red-600">{errors.visibility.message}</p>
-              )}
-            </div>
-
-            {/* Submit Button */}
-            <div>
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className={`w-full py-2 px-4 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed`}
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Icon</label>
+              <select
+                {...register('icon')}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
               >
-                {isSubmitting ? (
-                  <span className="flex items-center justify-center gap-2">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Creating...
-                  </span>
-                ) : (
-                  'Create Technology'
-                )}
-              </button>
+                <option value="code">Code</option>
+                <option value="database">Database</option>
+                <option value="brain">Brain / AI</option>
+                <option value="sparkles">Sparkles / GenAI</option>
+                <option value="layers">Layers</option>
+                <option value="git-branch">Git Branch</option>
+              </select>
             </div>
-          </form>
-        )}
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Colour</label>
+              <select
+                {...register('colour')}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="blue">Blue</option>
+                <option value="purple">Purple</option>
+                <option value="cyan">Cyan</option>
+                <option value="green">Green</option>
+                <option value="indigo">Indigo</option>
+                <option value="orange">Orange</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-2">Visibility</label>
+            <div className="flex gap-3">
+              <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 cursor-pointer hover:bg-slate-50 text-sm">
+                <input type="radio" {...register('visibility')} value="global" />
+                <span>Global</span>
+              </label>
+              <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 cursor-pointer hover:bg-slate-50 text-sm">
+                <input type="radio" {...register('visibility')} value="private" />
+                <span>Private</span>
+              </label>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
+            <Link
+              to="/technologies"
+              className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-50"
+            >
+              Cancel
+            </Link>
+            <button
+              type="submit"
+              disabled={isSubmitting || createMutation.isPending}
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 disabled:opacity-50"
+            >
+              {(isSubmitting || createMutation.isPending) && (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              )}
+              Create Technology
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

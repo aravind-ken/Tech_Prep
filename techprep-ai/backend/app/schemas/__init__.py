@@ -186,13 +186,26 @@ class TechnologyCreate(BaseSchema):
     icon: Optional[str] = Field(None, max_length=100)
     colour: Optional[str] = Field(None, max_length=20)
     display_order: int = Field(0, ge=0)
-    visibility: TechnologyVisibility = TechnologyVisibility.PRIVATE
+    visibility: TechnologyVisibility = TechnologyVisibility.GLOBAL
+    is_active: bool = True
     
     @field_validator('slug')
     @classmethod
     def validate_slug(cls, v: str) -> str:
         # Convert to slug format
         return v.lower().replace(' ', '-').replace('_', '-')
+
+
+class TechnologyUpdate(BaseSchema):
+    """Update technology schema."""
+    name: Optional[str] = Field(None, max_length=120)
+    slug: Optional[str] = Field(None, max_length=120)
+    description: Optional[str] = Field(None, max_length=500)
+    icon: Optional[str] = Field(None, max_length=100)
+    colour: Optional[str] = Field(None, max_length=20)
+    display_order: Optional[int] = Field(None, ge=0)
+    visibility: Optional[TechnologyVisibility] = None
+    is_active: Optional[bool] = None
 
 
 class TechnologyResponse(BaseSchema):
@@ -233,10 +246,21 @@ class TechnologyListResponse(BaseSchema):
 
 class CategoryCreate(BaseSchema):
     """Create category schema."""
+    technology_id: UUID
     name: str = Field(..., max_length=120)
     description: Optional[str] = Field(None, max_length=500)
     display_order: int = Field(0, ge=0)
     visibility: CategoryVisibility = CategoryVisibility.GLOBAL
+    is_active: bool = True
+
+
+class CategoryUpdate(BaseSchema):
+    """Update category schema."""
+    name: Optional[str] = Field(None, max_length=120)
+    description: Optional[str] = Field(None, max_length=500)
+    display_order: Optional[int] = Field(None, ge=0)
+    visibility: Optional[CategoryVisibility] = None
+    is_active: Optional[bool] = None
 
 
 class CategoryResponse(BaseSchema):
@@ -265,9 +289,19 @@ class CategoryListResponse(BaseSchema):
 
 class TopicCreate(BaseSchema):
     """Create topic schema."""
+    category_id: UUID
     name: str = Field(..., max_length=120)
     description: Optional[str] = Field(None, max_length=500)
     display_order: int = Field(0, ge=0)
+    is_active: bool = True
+
+
+class TopicUpdate(BaseSchema):
+    """Update topic schema."""
+    name: Optional[str] = Field(None, max_length=120)
+    description: Optional[str] = Field(None, max_length=500)
+    display_order: Optional[int] = Field(None, ge=0)
+    is_active: Optional[bool] = None
 
 
 class TopicResponse(BaseSchema):
@@ -382,7 +416,17 @@ class QuestionCreate(BaseSchema):
 
 class QuestionUpdate(BaseSchema):
     """Update question schema."""
+    topic_id: Optional[UUID] = None
+    question: Optional[str] = None
+    short_answer: Optional[str] = None
+    detailed_answer: Optional[str] = None
+    practical_example: Optional[str] = None
+    real_world_use_case: Optional[str] = None
+    common_mistakes: Optional[str] = None
     difficulty: Optional[DifficultyLevel] = None
+    question_type: Optional[QuestionType] = None
+    experience_level: Optional[str] = None
+    estimated_reading_minutes: Optional[int] = None
     status: Optional[QuestionStatus] = None
     is_frequently_asked: Optional[bool] = None
     visibility: Optional[str] = None

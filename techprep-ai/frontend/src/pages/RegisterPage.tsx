@@ -49,9 +49,10 @@ export default function RegisterPage() {
         password: data.password,
         full_name: data.full_name,
       });
-      setSuccess('Registration successful! You can now login.');
+      setSuccess('Registration successful! You can now sign in.');
     } catch (err: any) {
-      setError(err.message || 'Registration failed');
+      const detail = err?.response?.data?.detail;
+      setError(typeof detail === 'string' ? detail : err.message || 'Registration failed');
     } finally {
       setIsSubmitting(false);
     }

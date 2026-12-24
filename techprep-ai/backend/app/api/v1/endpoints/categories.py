@@ -2,88 +2,110 @@
 CRUD operations for categories within technologies.
 """
 
-from fastapi import APIRouter, Depends, status
-from sqlalchemy.orm import Session
+from typing import Any, Dict, Optional
 from uuid import UUID
-from typing import Optional, Dict, Any, List
+
+from fastapi import APIRouter, Depends, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app.core.db.session import get_db
-from app.core.exceptions import NotFoundError, ForbiddenError
-from app.models import User, Technology, Category, CategoryVisibility, UserRole
-from app.schemas import CategoryCreate, CategoryRead
+from app.core.exceptions import NotFoundError
+from app.models import Category, CategoryVisibility, Technology, Topic
+from app.schemas import CategoryCreate, CategoryUpdate
 from app.services import CategoryService, TechnologyService
 
 category_routes = APIRouter(prefix="/categories", tags=["Categories"])
 
 
-@category_routes.post("/", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED)
+def _serialize_category(c: Category, db: Session) -> Dict[str, Any]:
+    topic_count = (
+        db.execute(
+            select(func.count(Topic.id)).where(
+                Topic.category_id == c.id, Topic.is_active == True
+            )
+        ).scalar()
+        or 0
+    )
+    tech = db.execute(
+        select(Technology.name).where(Technology.id == c.technology_id)
+    ).scalar_one_or_none()
+    return {
+        "id": str(c.id),
+        "name": c.name,
+        "description": c.description,
+        "display_order": c.display_order,
+        "visibility": c.visibility.value,
+        "is_active": c.is_active,
+        "technology_id": str(c.technology_id),
+        "technology_name": tech,
+        "total_topics": topic_count,
+        "created_at": c.created_at.isoformat() if c.created_at else None,
+        "updated_at": c.updated_at.isoformat() if c.updated_at else None,
+    }
+
+
+@category_routes.post("", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED)
+@category_routes.post("/", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED, include_in_schema=False)
 async def create_category(
-    technology_id: UUID,
-    name: str,
-    description: Optional[str] = None,
-    visibility: str = "global",
-    is_active: bool = True,
+    payload: CategoryCreate,
     db: Session = Depends(get_db),
 ):
     """Create a new category under a technology."""
     tech_service = TechnologyService()
-    technology = tech_service.get_technology(technology_id)
-    
+    technology = tech_service.get_technology(payload.technology_id)
     if technology is None:
-        raise NotFoundError("Technology", str(technology_id))
-    
+        raise NotFoundError("Technology", str(payload.technology_id))
+
     service = CategoryService()
     category = service.create_category(
-        name=name,
+        name=payload.name.strip(),
+        technology_id=payload.technology_id,
+        description=payload.description,
+        visibility=CategoryVisibility(payload.visibility.value),
+        is_active=payload.is_active,
+    )
+    return _serialize_category(category, db)
+
+
+@category_routes.get("", response_model=Dict[str, Any])
+@category_routes.get("/", response_model=Dict[str, Any], include_in_schema=False)
+async def list_all_categories(
+    technology_id: Optional[UUID] = None,
+    is_active: Optional[bool] = True,
+    db: Session = Depends(get_db),
+):
+    """List all categories, optionally filtered by technology."""
+    service = CategoryService()
+    categories = service.get_all_categories(
         technology_id=technology_id,
-        description=description,
-        visibility=CategoryVisibility(visibility),
         is_active=is_active,
     )
-    
     return {
-        "id": str(category.id),
-        "name": category.name,
-        "description": category.description,
-        "display_order": category.display_order,
-        "visibility": category.visibility.value,
-        "is_active": category.is_active,
-        "technology_id": str(category.technology_id),
+        "categories": [_serialize_category(c, db) for c in categories],
+        "total": len(categories),
     }
 
 
 @category_routes.get("/technologies/{technology_id}", response_model=Dict[str, Any])
 async def list_categories(
     technology_id: UUID,
-    is_active: Optional[bool] = None,
+    is_active: Optional[bool] = True,
     db: Session = Depends(get_db),
 ):
     """List categories for a technology."""
     tech_service = TechnologyService()
     technology = tech_service.get_technology(technology_id)
-    
     if technology is None:
         raise NotFoundError("Technology", str(technology_id))
-    
+
     service = CategoryService()
-    categories = service.get_categories_by_technology(technology_id)
-    
-    if is_active is not None:
-        categories = [c for c in categories if c.is_active == is_active]
-    
+    categories = service.get_all_categories(
+        technology_id=technology_id,
+        is_active=is_active,
+    )
     return {
-        "categories": [
-            {
-                "id": str(c.id),
-                "name": c.name,
-                "description": c.description,
-                "display_order": c.display_order,
-                "visibility": c.visibility.value,
-                "is_active": c.is_active,
-                "technology_id": str(c.technology_id),
-            }
-            for c in categories
-        ],
+        "categories": [_serialize_category(c, db) for c in categories],
         "total": len(categories),
     }
 
@@ -96,59 +118,39 @@ async def get_category(
     """Get a specific category by ID."""
     service = CategoryService()
     category = service.get_category(category_id)
-    
     if category is None:
         raise NotFoundError("Category", str(category_id))
-    
-    return {
-        "id": str(category.id),
-        "name": category.name,
-        "description": category.description,
-        "display_order": category.display_order,
-        "visibility": category.visibility.value,
-        "is_active": category.is_active,
-        "technology_id": str(category.technology_id),
-    }
+    return _serialize_category(category, db)
 
 
 @category_routes.put("/{category_id}", response_model=Dict[str, Any])
 async def update_category(
     category_id: UUID,
-    name: Optional[str] = None,
-    description: Optional[str] = None,
-    visibility: Optional[str] = None,
-    is_active: Optional[bool] = None,
+    payload: CategoryUpdate,
     db: Session = Depends(get_db),
 ):
     """Update a category."""
     service = CategoryService()
     category = service.get_category(category_id)
-    
     if category is None:
         raise NotFoundError("Category", str(category_id))
-    
-    update_data = {}
-    if name is not None:
-        update_data["name"] = name
-    if description is not None:
-        update_data["description"] = description
-    if visibility is not None:
-        update_data["visibility"] = CategoryVisibility(visibility)
-    if is_active is not None:
-        update_data["is_active"] = is_active
-    
+
+    update_data: Dict[str, Any] = {}
+    if payload.name is not None:
+        update_data["name"] = payload.name.strip()
+    if payload.description is not None:
+        update_data["description"] = payload.description
+    if payload.display_order is not None:
+        update_data["display_order"] = payload.display_order
+    if payload.visibility is not None:
+        update_data["visibility"] = CategoryVisibility(payload.visibility.value)
+    if payload.is_active is not None:
+        update_data["is_active"] = payload.is_active
+
     updated = service.update_category(category_id, **update_data)
-    
     if updated is None:
         raise NotFoundError("Category", str(category_id))
-    
-    return {
-        "id": str(updated.id),
-        "name": updated.name,
-        "description": updated.description,
-        "visibility": updated.visibility.value,
-        "is_active": updated.is_active,
-    }
+    return _serialize_category(updated, db)
 
 
 @category_routes.delete("/{category_id}")
@@ -159,10 +161,8 @@ async def archive_category(
     """Archive (soft delete) a category."""
     service = CategoryService()
     archived = service.archive_category(category_id)
-    
     if archived is None:
         raise NotFoundError("Category", str(category_id))
-    
     return {
         "message": "Category archived successfully",
         "category_id": str(category_id),
@@ -177,10 +177,8 @@ async def restore_category(
     """Restore an archived category."""
     service = CategoryService()
     restored = service.restore_category(category_id)
-    
     if restored is None:
         raise NotFoundError("Category", str(category_id))
-    
     return {
         "message": "Category restored successfully",
         "category_id": str(category_id),

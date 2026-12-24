@@ -1,96 +1,96 @@
-import React from 'react';
-import { useAuth } from '../hooks/useApi';
-import { Loader2, Database, Code, BarChart3, MessageCircle, Clock } from 'lucide-react';
+import React, { useState } from 'react';
+import { useAllQuestions, useQuestionOptions } from '../hooks/useApi';
+import { Code, Loader2, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export default function CodingPage() {
-  const { user } = useAuth();
+  const [difficulty, setDifficulty] = useState('');
+  const [technologyId, setTechnologyId] = useState('');
+  const { data: options } = useQuestionOptions();
+  const { data, isLoading } = useAllQuestions({
+    question_type: 'coding',
+    difficulty: difficulty || undefined,
+    technology_id: technologyId || undefined,
+  });
+
+  const questions = data?.questions || [];
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 p-4">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Coding Practice
-          </h1>
-          <p className="text-slate-600 mt-1">
-            Practice coding interview questions
+          <h1 className="text-2xl font-bold text-slate-900">Coding Practice</h1>
+          <p className="text-slate-600 text-sm mt-1">
+            {questions.length} coding question{questions.length === 1 ? '' : 's'} from PostgreSQL
           </p>
         </div>
-
-        {/* Quick stats */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-          <div className="bg-white rounded-lg border border-slate-200 p-6">
-            <div className="flex items-center gap-3">
-              <Database className="h-6 w-6 text-blue-500" />
-              <div>
-                <p className="text-sm text-slate-500">Technologies</p>
-                <p className="text-lg font-semibold text-slate-900">6</p>
-              </div>
-            </div>
-          </div>
-          <div className="bg-white rounded-lg border border-slate-200 p-6">
-            <div className="flex items-center gap-3">
-              <Code className="h-6 w-6 text-blue-500" />
-              <div>
-                <p className="text-sm text-slate-500">Questions</p>
-                <p className="text-lg font-semibold text-slate-900">200+</p>
-              </div>
-            </div>
-          </div>
-          <div className="bg-white rounded-lg border border-slate-200 p-6">
-            <div className="flex items-center gap-3">
-              <Clock className="h-6 w-6 text-blue-500" />
-              <div>
-                <p className="text-sm text-slate-500">Sessions</p>
-                <p className="text-lg font-semibold text-slate-900">0 today</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Recently practiced */}
-        <div>
-          <h2 className="text-xl font-semibold text-slate-900 mb-4">Recent Practice Sessions</h2>
-          <div className="bg-white rounded-lg border border-slate-200 p-6">
-            <p className="text-slate-600">
-              No practice sessions yet. Start by selecting a technology and question below.
-            </p>
-            <Link
-              to="/technologies/python-engineer"
-              className="mt-4 inline-block text-blue-600 hover:text-blue-700 font-medium"
-            >
-              Select a technology →
-            </Link>
-          </div>
-        </div>
-
-        {/* Quick action buttons */}
-        <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-3">
-          <Link
-            to="/scenarios"
-            className="col-span-1 flex-col items-center gap-2 px-4 py-3 rounded-lg bg-slate-50 hover:bg-slate-100 transition-colors"
-          >
-            <Code className="h-6 w-6 text-blue-500 mb-2" />
-            <span className="text-sm text-slate-600">Coding Questions</span>
-          </Link>
-          <Link
-            to="/scenarios"
-            className="col-span-1 flex-col items-center gap-2 px-4 py-3 rounded-lg bg-slate-50 hover:bg-slate-100 transition-colors"
-          >
-            <MessageCircle className="h-6 w-6 text-purple-500 mb-2" />
-            <span className="text-sm text-slate-600">Scenario Questions</span>
-          </Link>
-          <Link
-            to="/system-design"
-            className="col-span-1 flex-col items-center gap-2 px-4 py-3 rounded-lg bg-slate-50 hover:bg-slate-100 transition-colors"
-          >
-            <Database className="h-6 w-6 teal-500 mb-2" />
-            <span className="text-sm text-slate-600">System Design</span>
-          </Link>
-        </div>
+        <Link
+          to="/questions/create"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
+        >
+          <Plus className="h-4 w-4" />
+          Add Coding Question
+        </Link>
       </div>
+
+      <div className="flex flex-wrap gap-3">
+        <select
+          value={technologyId}
+          onChange={(e) => setTechnologyId(e.target.value)}
+          className="px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm"
+        >
+          <option value="">All Technologies</option>
+          {(options?.technologies || []).map((t) => (
+            <option key={t.id} value={t.id}>{t.name}</option>
+          ))}
+        </select>
+        <select
+          value={difficulty}
+          onChange={(e) => setDifficulty(e.target.value)}
+          className="px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm"
+        >
+          <option value="">All Difficulties</option>
+          {(options?.difficulties || []).map((d) => (
+            <option key={d.value} value={d.value}>{d.label}</option>
+          ))}
+        </select>
+      </div>
+
+      {isLoading ? (
+        <div className="flex justify-center py-12">
+          <Loader2 className="h-7 w-7 animate-spin text-blue-600" />
+        </div>
+      ) : questions.length === 0 ? (
+        <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">
+          <Code className="h-10 w-10 text-slate-300 mx-auto mb-3" />
+          <p className="text-slate-600 text-sm">No coding questions match your filters.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4">
+          {questions.map((q) => (
+            <Link
+              key={q.id}
+              to={`/questions/${q.id}`}
+              className="block bg-white rounded-xl border border-slate-200 p-5 hover:shadow-sm transition-shadow"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-xs font-medium text-blue-600 mb-1">
+                    {q.technology_name} · {q.topic_name}
+                  </p>
+                  <h3 className="font-semibold text-slate-900">{q.question}</h3>
+                  {q.short_answer && (
+                    <p className="text-sm text-slate-600 mt-1 line-clamp-2">{q.short_answer}</p>
+                  )}
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-700 capitalize shrink-0">
+                  {q.difficulty}
+                </span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

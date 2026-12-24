@@ -3,9 +3,6 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './styles/tailwind.css';
 
-// Import fonts
-import { Link } from 'lucide-react';
-
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement
 );

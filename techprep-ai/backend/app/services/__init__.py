@@ -40,6 +40,7 @@ from app.models import (
 )
 
 from app.core.exceptions import (
+    TechPrepAPIError,
     NotFoundError,
     BadRequestError,
     ConflictError,
@@ -98,6 +99,11 @@ class BaseService:
         try:
             result = operation_func(self.db)
             self._commit()
+            if result is not None and isinstance(result, BaseModel):
+                try:
+                    self.db.refresh(result)
+                except Exception:
+                    pass
             return result
         except TechPrepAPIError:
             self._rollback()
@@ -170,20 +176,20 @@ class TechnologyService(BaseService):
         skip: int = 0,
         limit: int = 100,
         visibility: Optional[TechnologyVisibility] = None,
-        is_active: bool = True,
+        is_active: Optional[bool] = True,
     ) -> List[Technology]:
         """Get all technologies with optional filtering."""
         statement = select(Technology)
         
-        if visibility:
+        if visibility is not None:
             statement = statement.where(Technology.visibility == visibility)
         
-        if is_active:
-            statement = statement.where(Technology.is_active == True)
+        if is_active is not None:
+            statement = statement.where(Technology.is_active == is_active)
         
-        statement = statement.offset(skip).limit(limit).order_by(
-            Technology.display_order, Technology.created_at.desc()
-        )
+        statement = statement.order_by(
+            Technology.display_order, Technology.name
+        ).offset(skip).limit(limit)
         
         result = self.db.execute(statement)
         return result.scalars().all()
@@ -222,12 +228,10 @@ class TechnologyService(BaseService):
             # Archive related categories and questions
             for category in technology.categories:
                 category.is_active = False
-                category.archived_at = func.now()
                 db.add(category)
                 
                 for topic in category.topics:
                     topic.is_active = False
-                    topic.archived_at = func.now()
                     db.add(topic)
                     
                     # Archive questions in this topic
@@ -255,14 +259,12 @@ class TechnologyService(BaseService):
             for category in technology.categories:
                 if not category.is_active:
                     category.is_active = True
-                    category.archived_at = None
                     db.add(category)
                     
                     # Restore topics
                     for topic in category.topics:
                         if not topic.is_active:
                             topic.is_active = True
-                            topic.archived_at = None
                             db.add(topic)
                             
                             # Restore questions
@@ -326,17 +328,25 @@ class CategoryService(BaseService):
         """Get a category by ID."""
         return self.repository.get_by_id(category_id)
     
+    def get_all_categories(
+        self,
+        technology_id: Optional[UUID] = None,
+        is_active: Optional[bool] = True,
+    ) -> List[Category]:
+        """Get all categories with optional filtering."""
+        statement = select(Category)
+        if technology_id is not None:
+            statement = statement.where(Category.technology_id == technology_id)
+        if is_active is not None:
+            statement = statement.where(Category.is_active == is_active)
+        statement = statement.order_by(Category.display_order, Category.name)
+        return self.db.execute(statement).scalars().all()
+
     def get_categories_by_technology(
         self, technology_id: UUID
     ) -> List[Category]:
         """Get all categories for a technology."""
-        statement = select(Category).where(
-            Category.technology_id == technology_id,
-            Category.is_active == True,
-        ).order_by(Category.display_order, Category.created_at.desc())
-        
-        result = self.db.execute(statement)
-        return result.scalars().all()
+        return self.get_all_categories(technology_id=technology_id, is_active=True)
     
     def update_category(
         self, category_id: UUID, **kwargs: Any
@@ -352,13 +362,11 @@ class CategoryService(BaseService):
         
         def operation(db: Session) -> Category:
             category.is_active = False
-            category.archived_at = func.now()
             db.add(category)
             
             # Archive related topics and questions
             for topic in category.topics:
                 topic.is_active = False
-                topic.archived_at = func.now()
                 db.add(topic)
                 
                 for question in topic.questions:
@@ -378,14 +386,12 @@ class CategoryService(BaseService):
         
         def operation(db: Session) -> Category:
             category.is_active = True
-            category.archived_at = None
             db.add(category)
             
             # Restore topics
             for topic in category.topics:
                 if not topic.is_active:
                     topic.is_active = True
-                    topic.archived_at = None
                     db.add(topic)
                     
                     # Restore questions
@@ -447,17 +453,30 @@ class TopicService(BaseService):
         """Get a topic by ID."""
         return self.repository.get_by_id(topic_id)
     
+    def get_all_topics(
+        self,
+        category_id: Optional[UUID] = None,
+        technology_id: Optional[UUID] = None,
+        is_active: Optional[bool] = True,
+    ) -> List[Topic]:
+        """Get all topics with optional filtering."""
+        statement = select(Topic)
+        if technology_id is not None:
+            statement = statement.join(Category, Topic.category_id == Category.id).where(
+                Category.technology_id == technology_id
+            )
+        if category_id is not None:
+            statement = statement.where(Topic.category_id == category_id)
+        if is_active is not None:
+            statement = statement.where(Topic.is_active == is_active)
+        statement = statement.order_by(Topic.display_order, Topic.name)
+        return self.db.execute(statement).scalars().all()
+
     def get_topics_by_category(
         self, category_id: UUID
     ) -> List[Topic]:
         """Get all topics for a category."""
-        statement = select(Topic).where(
-            Topic.category_id == category_id,
-            Topic.is_active == True,
-        ).order_by(Topic.display_order, Topic.created_at.desc())
-        
-        result = self.db.execute(statement)
-        return result.scalars().all()
+        return self.get_all_topics(category_id=category_id, is_active=True)
     
     def update_topic(
         self, topic_id: UUID, **kwargs: Any
@@ -473,7 +492,6 @@ class TopicService(BaseService):
         
         def operation(db: Session) -> Topic:
             topic.is_active = False
-            topic.archived_at = func.now()
             db.add(topic)
             
             # Archive related questions
@@ -494,7 +512,6 @@ class TopicService(BaseService):
         
         def operation(db: Session) -> Topic:
             topic.is_active = True
-            topic.archived_at = None
             db.add(topic)
             
             # Restore questions
@@ -578,17 +595,57 @@ class QuestionService(BaseService):
         """Get a question by ID."""
         return self.repository.get_by_id(question_id)
     
+    def get_all_questions(
+        self,
+        technology_id: Optional[UUID] = None,
+        category_id: Optional[UUID] = None,
+        topic_id: Optional[UUID] = None,
+        difficulty: Optional[DifficultyLevel] = None,
+        question_type: Optional[QuestionType] = None,
+        status: Optional[QuestionStatus] = None,
+        visibility: Optional[str] = None,
+        search: Optional[str] = None,
+        is_active: Optional[bool] = True,
+    ) -> List[Question]:
+        """Get all questions with optional filtering."""
+        statement = select(Question)
+        if technology_id is not None or category_id is not None:
+            statement = statement.join(Topic, Question.topic_id == Topic.id)
+            if category_id is not None:
+                statement = statement.where(Topic.category_id == category_id)
+            if technology_id is not None:
+                statement = statement.join(Category, Topic.category_id == Category.id).where(
+                    Category.technology_id == technology_id
+                )
+        if topic_id is not None:
+            statement = statement.where(Question.topic_id == topic_id)
+        if difficulty is not None:
+            statement = statement.where(Question.difficulty == difficulty)
+        if question_type is not None:
+            statement = statement.where(Question.question_type == question_type)
+        if status is not None:
+            statement = statement.where(Question.status == status)
+        if visibility is not None:
+            statement = statement.where(Question.visibility == visibility)
+        if search:
+            like = f"%{search.strip()}%"
+            statement = statement.where(
+                or_(
+                    Question.question.ilike(like),
+                    Question.short_answer.ilike(like),
+                    Question.detailed_answer.ilike(like),
+                )
+            )
+        if is_active is not None:
+            statement = statement.where(Question.is_active == is_active)
+        statement = statement.order_by(Question.display_order, Question.created_at.desc())
+        return self.db.execute(statement).scalars().all()
+
     def get_questions_by_topic(
         self, topic_id: UUID
     ) -> List[Question]:
         """Get all questions for a topic."""
-        statement = select(Question).where(
-            Question.topic_id == topic_id,
-            Question.is_active == True,
-        ).order_by(Question.display_order, Question.created_at.desc())
-        
-        result = self.db.execute(statement)
-        return result.scalars().all()
+        return self.get_all_questions(topic_id=topic_id, is_active=True)
     
     def get_questions_by_difficulty(
         self,
@@ -1018,43 +1075,37 @@ class QuestionProgressService(BaseService):
                 .scalar_one_or_none()
             )
             
+            from datetime import datetime, timedelta, timezone
+            days_to_next = {
+                1: 1,
+                2: 3,
+                3: 7,
+                4: 14,
+                5: 30,
+            }
+            days = days_to_next.get(confidence_level, 7)
+            now = datetime.now(timezone.utc)
             if progress:
                 progress.status = status
                 progress.confidence_level = confidence_level
                 progress.revision_count += 1
-                progress.last_reviewed_at = func.now()
-                
+                progress.last_reviewed_at = now
                 if status == QuestionProgressStatus.COMPLETED:
-                    progress.completed_at = func.now()
-                
-                # Calculate next review date based on confidence level
-                # Simple implementation - could be replaced with SM-2 algorithm
-                import datetime
-                days_to_next = {
-                    1: 1,  # Low confidence - review sooner
-                    2: 3,
-                    3: 7,
-                    4: 14,
-                    5: 30,  # High confidence - review later
-                }
-                days = days_to_next.get(confidence_level, 7)
-                from sqlalchemy import func as sa_func
-                progress.next_review_at = sa_func.current_timestamp() + sa_func.interval(
-                    days, "day"
-                )
-                
+                    progress.completed_at = now
+                progress.next_review_at = now + timedelta(days=days)
                 db.add(progress)
             else:
-                # Create new progress record
                 progress = QuestionProgress(
                     user_id=user_id,
                     question_id=question_id,
                     status=status,
                     confidence_level=confidence_level,
                     revision_count=1,
-                    last_reviewed_at=func.now(),
-                    next_review_at=func.now() + 7,  # Default 7 days
+                    last_reviewed_at=now,
+                    next_review_at=now + timedelta(days=days),
                 )
+                if status == QuestionProgressStatus.COMPLETED:
+                    progress.completed_at = now
                 db.add(progress)
             
             return progress
@@ -1142,7 +1193,7 @@ class BookmarkService(BaseService):
     def is_bookmarked(self, user_id: UUID, question_id: UUID) -> bool:
         """Check if a question is bookmarked by a user."""
         bookmark = (
-            db.execute(
+            self.db.execute(
                 select(Bookmark).where(
                     Bookmark.user_id == user_id,
                     Bookmark.question_id == question_id,

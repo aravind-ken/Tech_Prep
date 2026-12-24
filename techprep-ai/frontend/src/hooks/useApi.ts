@@ -1,32 +1,28 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { authApi, technologiesApi, categoriesApi, topicsApi, questionsApi } from '../lib/api';
-import { User, Technology, Category, Topic, Question } from '../types';
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
+import {
+  authApi,
+  bookmarksApi,
+  categoriesApi,
+  getErrorMessage,
+  questionsApi,
+  technologiesApi,
+  topicsApi,
+} from '../lib/api';
+import type { User } from '../types';
 
-// Storage keys
 const TOKEN_KEY = 'access_token';
-const REFRESH_TOKEN_KEY = 'refresh_token';
 
-// Get token from localStorage
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const setToken = (token: string) => localStorage.setItem(TOKEN_KEY, token);
 export const removeToken = () => localStorage.removeItem(TOKEN_KEY);
 
-// Get refresh token from cookies
-export const getRefreshToken = () => {
-  const match = document.cookie.match(/refresh_token=([^;]+)/);
-  return match ? match[1] : null;
-};
-
-export const setRefreshToken = (token: string) => {
-  document.cookie = `refresh_token=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800`;
-};
-
-export const removeRefreshToken = () => {
-  document.cookie = 'refresh_token=; Path=/; Expiry=Thu, 01 Jan 1970 00:00:01 GMT';
-};
-
-// Auth hook
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -35,20 +31,20 @@ export function useAuth() {
     try {
       const token = getToken();
       if (!token) {
+        setUser(null);
         setLoading(false);
         return;
       }
-
       const response = await authApi.me();
-      // Response is user object directly
       if (response?.id) {
-        setUser(response as User);
+        setUser(response);
       } else {
         removeToken();
+        setUser(null);
       }
-    } catch (error) {
-      console.error('Failed to fetch user:', error);
+    } catch {
       removeToken();
+      setUser(null);
     } finally {
       setLoading(false);
     }
@@ -59,37 +55,36 @@ export function useAuth() {
   }, [fetchMe]);
 
   const login = async (email: string, password: string) => {
-    const response = await authApi.login({ email, password });
-    if (response?.access_token) {
-      setToken(response.access_token);
-      setUser(response.user as User);
-      return { success: true };
+    try {
+      const response = await authApi.login({ email, password });
+      if (response?.access_token) {
+        setToken(response.access_token);
+        setUser(response.user);
+        return { success: true };
+      }
+      return { success: false, error: 'Invalid credentials' };
+    } catch (err: any) {
+      return { success: false, error: getErrorMessage(err, 'Invalid email or password') };
     }
-    return { success: false, error: 'Invalid credentials' };
   };
 
-  const register = async (data: { username: string; email: string; password: string; full_name?: string }) => {
-    const response = await authApi.register(data);
-    return response;
+  const register = async (data: {
+    username: string;
+    email: string;
+    password: string;
+    full_name?: string;
+  }) => {
+    return authApi.register(data);
   };
 
   const logout = async () => {
-    await authApi.logout();
-    removeToken();
-    removeRefreshToken();
-    setUser(null);
-  };
-
-  const refreshAccessToken = async () => {
-    const refreshToken = getRefreshToken();
-    if (!refreshToken) return null;
-
-    const response = await authApi.refresh(refreshToken);
-    if (response?.access_token) {
-      setToken(response.access_token);
-      return response.access_token;
+    try {
+      await authApi.logout();
+    } finally {
+      removeToken();
+      setUser(null);
+      window.location.href = '/login';
     }
-    return null;
   };
 
   return {
@@ -98,22 +93,35 @@ export function useAuth() {
     login,
     register,
     logout,
-    refreshToken: refreshAccessToken,
     isAuthenticated: !!user,
   };
 }
 
-// Technologies hook
+// Stats
+export function useSummaryStats() {
+  return useQuery({
+    queryKey: ['summary-stats'],
+    queryFn: () => technologiesApi.getStats(),
+    staleTime: 60 * 1000,
+  });
+}
+
+// Dropdown metadata from database
+export function useQuestionOptions() {
+  return useQuery({
+    queryKey: ['question-options'],
+    queryFn: () => questionsApi.getMetaOptions(),
+    staleTime: 60 * 1000,
+  });
+}
+
+// Technologies
 export function useTechnologies(visibility?: 'global' | 'private') {
   return useQuery({
     queryKey: ['technologies', visibility],
-    queryFn: async () => {
-      if (visibility === 'global') {
-        return technologiesApi.listGlobal();
-      }
-      return technologiesApi.list({ visibility });
-    },
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    queryFn: () =>
+      visibility === 'global' ? technologiesApi.listGlobal() : technologiesApi.list({ visibility }),
+    staleTime: 60 * 1000,
   });
 }
 
@@ -127,55 +135,168 @@ export function useTechnology(id: string) {
 
 export function useCreateTechnology() {
   const queryClient = useQueryClient();
-
   return useMutation({
-    mutationFn: (data: Partial<Technology>) => technologiesApi.create(data as any),
+    mutationFn: (data: {
+      name: string;
+      slug: string;
+      description?: string;
+      icon?: string;
+      colour?: string;
+      visibility?: 'global' | 'private';
+      is_active?: boolean;
+    }) => technologiesApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['technologies'] });
+      queryClient.invalidateQueries({ queryKey: ['question-options'] });
+      queryClient.invalidateQueries({ queryKey: ['summary-stats'] });
     },
   });
 }
 
 export function useUpdateTechnology() {
   const queryClient = useQueryClient();
-
   return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Partial<Technology> }) =>
-      technologiesApi.update(id, data as any),
+    mutationFn: ({
+      id,
+      data,
+    }: {
+      id: string;
+      data: Partial<{
+        name: string;
+        slug: string;
+        description: string;
+        icon: string;
+        colour: string;
+        visibility: 'global' | 'private';
+        is_active: boolean;
+      }>;
+    }) => technologiesApi.update(id, data),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['technologies'] });
       queryClient.invalidateQueries({ queryKey: ['technology', variables.id] });
+      queryClient.invalidateQueries({ queryKey: ['question-options'] });
+      queryClient.invalidateQueries({ queryKey: ['summary-stats'] });
     },
   });
 }
 
-// Categories hook
+export function useArchiveTechnology() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => technologiesApi.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['technologies'] });
+      queryClient.invalidateQueries({ queryKey: ['question-options'] });
+      queryClient.invalidateQueries({ queryKey: ['summary-stats'] });
+      queryClient.invalidateQueries({ queryKey: ['questions'] });
+    },
+  });
+}
+
+// Categories
 export function useCategories(technologyId: string) {
   return useQuery({
     queryKey: ['categories', technologyId],
     queryFn: () => categoriesApi.list(technologyId),
     enabled: !!technologyId,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
   });
 }
 
-// Topics hook
+export function useAllCategories(technologyId?: string) {
+  return useQuery({
+    queryKey: ['all-categories', technologyId || 'all'],
+    queryFn: () => categoriesApi.listAll(technologyId ? { technology_id: technologyId } : undefined),
+    staleTime: 60 * 1000,
+  });
+}
+
+export function useCreateCategory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: {
+      technology_id: string;
+      name: string;
+      description?: string;
+      visibility?: 'global' | 'private';
+    }) => categoriesApi.create(data),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['categories', variables.technology_id] });
+      queryClient.invalidateQueries({ queryKey: ['all-categories'] });
+      queryClient.invalidateQueries({ queryKey: ['question-options'] });
+      queryClient.invalidateQueries({ queryKey: ['technologies'] });
+      queryClient.invalidateQueries({ queryKey: ['summary-stats'] });
+    },
+  });
+}
+
+// Topics
 export function useTopics(categoryId: string) {
   return useQuery({
     queryKey: ['topics', categoryId],
     queryFn: () => topicsApi.list(categoryId),
     enabled: !!categoryId,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
   });
 }
 
-// Questions hook
-export function useQuestions(topicId: string, filters?: { difficulty?: string; status?: string; visibility?: string }) {
+export function useAllTopics(categoryId?: string, technologyId?: string) {
   return useQuery({
-    queryKey: ['questions', topicId, filters],
+    queryKey: ['all-topics', categoryId || 'all', technologyId || 'all'],
+    queryFn: () =>
+      topicsApi.listAll({
+        ...(categoryId ? { category_id: categoryId } : {}),
+        ...(technologyId ? { technology_id: technologyId } : {}),
+      }),
+    staleTime: 60 * 1000,
+  });
+}
+
+export function useCreateTopic() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { category_id: string; name: string; description?: string }) =>
+      topicsApi.create(data),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['topics', variables.category_id] });
+      queryClient.invalidateQueries({ queryKey: ['all-topics'] });
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: ['question-options'] });
+      queryClient.invalidateQueries({ queryKey: ['summary-stats'] });
+    },
+  });
+}
+
+// Questions
+export function useAllQuestions(filters?: {
+  technology_id?: string;
+  category_id?: string;
+  topic_id?: string;
+  difficulty?: string;
+  question_type?: string;
+  status?: string;
+  visibility?: string;
+  search?: string;
+}) {
+  const cleanFilters = Object.fromEntries(
+    Object.entries(filters || {}).filter(([, v]) => v !== undefined && v !== '')
+  );
+  return useQuery({
+    queryKey: ['questions', cleanFilters],
+    queryFn: () => questionsApi.listAll(cleanFilters),
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useQuestions(
+  topicId: string,
+  filters?: { difficulty?: string; question_type?: string; status?: string; visibility?: string }
+) {
+  return useQuery({
+    queryKey: ['questions-by-topic', topicId, filters],
     queryFn: () => questionsApi.list(topicId, filters),
     enabled: !!topicId,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 30 * 1000,
   });
 }
 
@@ -189,44 +310,76 @@ export function useQuestion(id: string) {
 
 export function useCreateQuestion() {
   const queryClient = useQueryClient();
-
   return useMutation({
-    mutationFn: (data: Partial<Question>) => questionsApi.create(data as any),
-    onSuccess: (_, variables) => {
-      if (variables.topic_id) {
-        queryClient.invalidateQueries({ queryKey: ['questions', variables.topic_id] });
-      }
+    mutationFn: (data: Parameters<typeof questionsApi.create>[0]) => questionsApi.create(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['questions'] });
+      queryClient.invalidateQueries({ queryKey: ['questions-by-topic'] });
+      queryClient.invalidateQueries({ queryKey: ['question-options'] });
+      queryClient.invalidateQueries({ queryKey: ['technologies'] });
+      queryClient.invalidateQueries({ queryKey: ['summary-stats'] });
     },
   });
 }
 
 export function useUpdateQuestion() {
   const queryClient = useQueryClient();
-
   return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Partial<Question> }) =>
-      questionsApi.update(id, data as any),
+    mutationFn: ({ id, data }: { id: string; data: Parameters<typeof questionsApi.update>[1] }) =>
+      questionsApi.update(id, data),
     onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['questions'] });
+      queryClient.invalidateQueries({ queryKey: ['questions-by-topic'] });
       queryClient.invalidateQueries({ queryKey: ['question', variables.id] });
+      queryClient.invalidateQueries({ queryKey: ['question-options'] });
     },
   });
 }
 
-// React Query provider setup
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+export function useArchiveQuestion() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => questionsApi.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['questions'] });
+      queryClient.invalidateQueries({ queryKey: ['questions-by-topic'] });
+      queryClient.invalidateQueries({ queryKey: ['technologies'] });
+      queryClient.invalidateQueries({ queryKey: ['summary-stats'] });
+    },
+  });
+}
 
-const queryClient = new QueryClient({
+// Bookmarks
+export function useMyBookmarks() {
+  return useQuery({
+    queryKey: ['my-bookmarks'],
+    queryFn: () => bookmarksApi.listMine(),
+    enabled: !!getToken(),
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useToggleBookmark() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (questionId: string) => bookmarksApi.toggle(questionId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['my-bookmarks'] });
+    },
+  });
+}
+
+export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
-      staleTime: 5 * 60 * 1000,
-      cacheTime: 10 * 60 * 1000,
+      staleTime: 60 * 1000,
+      refetchOnWindowFocus: false,
     },
     mutations: {
-      retry: 1,
+      retry: 0,
     },
   },
 });
 
-export { queryClient };
 export default QueryClientProvider;

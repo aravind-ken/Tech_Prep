@@ -2,107 +2,139 @@
 CRUD operations for technologies (Python, AI Engineer, etc.).
 """
 
-from fastapi import APIRouter, Depends, status
-from sqlalchemy.orm import Session
+from typing import Any, Dict, Optional
 from uuid import UUID
-from typing import Optional, Dict, Any, List
+
+from fastapi import APIRouter, Depends, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app.core.db.session import get_db
-from app.core.exceptions import NotFoundError, ForbiddenError
-from app.models import User, Technology, TechnologyVisibility, UserRole
-from app.schemas import TechnologyCreate, TechnologyRead
+from app.core.exceptions import NotFoundError
+from app.models import (
+    Category,
+    PracticeSession,
+    Question,
+    Technology,
+    TechnologyVisibility,
+    Topic,
+)
+from app.schemas import TechnologyCreate, TechnologyUpdate
 from app.services import TechnologyService
 
 technology_routes = APIRouter(prefix="/technologies", tags=["Technologies"])
 
 
-@technology_routes.post("/", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED)
+def _serialize_technology(t: Technology, db: Session) -> Dict[str, Any]:
+    category_count = (
+        db.execute(
+            select(func.count(Category.id)).where(
+                Category.technology_id == t.id, Category.is_active == True
+            )
+        ).scalar()
+        or 0
+    )
+    question_count = (
+        db.execute(
+            select(func.count(Question.id))
+            .join(Topic, Question.topic_id == Topic.id)
+            .join(Category, Topic.category_id == Category.id)
+            .where(Category.technology_id == t.id, Question.is_active == True)
+        ).scalar()
+        or 0
+    )
+    return {
+        "id": str(t.id),
+        "name": t.name,
+        "slug": t.slug,
+        "description": t.description,
+        "icon": t.icon,
+        "colour": t.colour,
+        "display_order": t.display_order,
+        "visibility": t.visibility.value,
+        "is_active": t.is_active,
+        "owner_id": str(t.owner_id) if t.owner_id else None,
+        "category_count": category_count,
+        "question_count": question_count,
+        "created_at": t.created_at.isoformat() if t.created_at else None,
+        "updated_at": t.updated_at.isoformat() if t.updated_at else None,
+    }
+
+
+@technology_routes.get("/stats/summary", response_model=Dict[str, Any])
+async def get_summary_stats(db: Session = Depends(get_db)):
+    """Return real aggregate counts from the database for dashboard and overview pages."""
+    return {
+        "technologies": db.execute(
+            select(func.count(Technology.id)).where(Technology.is_active == True)
+        ).scalar()
+        or 0,
+        "categories": db.execute(
+            select(func.count(Category.id)).where(Category.is_active == True)
+        ).scalar()
+        or 0,
+        "topics": db.execute(
+            select(func.count(Topic.id)).where(Topic.is_active == True)
+        ).scalar()
+        or 0,
+        "questions": db.execute(
+            select(func.count(Question.id)).where(Question.is_active == True)
+        ).scalar()
+        or 0,
+        "practice_sessions": db.execute(
+            select(func.count(PracticeSession.id))
+        ).scalar()
+        or 0,
+    }
+
+
+@technology_routes.post("", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED)
+@technology_routes.post("/", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED, include_in_schema=False)
 async def create_technology(
-    name: str,
-    slug: str,
-    description: Optional[str] = None,
-    icon: Optional[str] = None,
-    colour: Optional[str] = None,
-    visibility: str = "global",
-    is_active: bool = True,
+    payload: TechnologyCreate,
     db: Session = Depends(get_db),
 ):
     """Create a new technology."""
     service = TechnologyService()
     technology = service.create_technology(
-        name=name,
-        slug=slug,
-        description=description,
-        icon=icon,
-        colour=colour,
-        visibility=TechnologyVisibility(visibility),
-        is_active=is_active,
+        name=payload.name.strip(),
+        slug=payload.slug.strip(),
+        description=payload.description,
+        icon=payload.icon,
+        colour=payload.colour,
+        visibility=TechnologyVisibility(payload.visibility.value),
+        is_active=payload.is_active,
     )
-    
-    return {
-        "id": str(technology.id),
-        "name": technology.name,
-        "slug": technology.slug,
-        "description": technology.description,
-        "icon": technology.icon,
-        "colour": technology.colour,
-        "visibility": technology.visibility.value,
-        "is_active": technology.is_active,
-    }
+    return _serialize_technology(technology, db)
 
 
-@technology_routes.get("/", response_model=Dict[str, Any])
+@technology_routes.get("", response_model=Dict[str, Any])
+@technology_routes.get("/", response_model=Dict[str, Any], include_in_schema=False)
 async def list_technologies(
     visibility: Optional[str] = None,
-    is_active: Optional[bool] = None,
+    is_active: Optional[bool] = True,
     db: Session = Depends(get_db),
 ):
     """List technologies with optional filtering."""
     service = TechnologyService()
-    
     tech_visibility = TechnologyVisibility(visibility) if visibility else None
     technologies = service.get_all_technologies(
         visibility=tech_visibility,
-        is_active=is_active if is_active is not None else True,
+        is_active=is_active,
     )
-    
     return {
-        "technologies": [
-            {
-                "id": str(t.id),
-                "name": t.name,
-                "slug": t.slug,
-                "description": t.description,
-                "icon": t.icon,
-                "colour": t.colour,
-                "visibility": t.visibility.value,
-                "is_active": t.is_active,
-            }
-            for t in technologies
-        ],
+        "technologies": [_serialize_technology(t, db) for t in technologies],
         "total": len(technologies),
     }
 
 
 @technology_routes.get("/global", response_model=Dict[str, Any])
 async def list_global_technologies(db: Session = Depends(get_db)):
-    """List all global technologies."""
+    """List all global active technologies."""
     service = TechnologyService()
     technologies = service.get_global_technologies()
-    
     return {
-        "technologies": [
-            {
-                "id": str(t.id),
-                "name": t.name,
-                "slug": t.slug,
-                "description": t.description,
-                "icon": t.icon,
-                "colour": t.colour,
-                "is_active": t.is_active,
-            }
-            for t in technologies
-        ],
+        "technologies": [_serialize_technology(t, db) for t in technologies],
         "total": len(technologies),
     }
 
@@ -115,62 +147,45 @@ async def get_technology(
     """Get a specific technology by ID."""
     service = TechnologyService()
     technology = service.get_technology(technology_id)
-    
     if technology is None:
         raise NotFoundError("Technology", str(technology_id))
-    
-    return {
-        "id": str(technology.id),
-        "name": technology.name,
-        "slug": technology.slug,
-        "description": technology.description,
-        "icon": technology.icon,
-        "colour": technology.colour,
-        "visibility": technology.visibility.value,
-        "is_active": technology.is_active,
-        "owner_id": str(technology.owner_id) if technology.owner_id else None,
-    }
+    return _serialize_technology(technology, db)
 
 
 @technology_routes.put("/{technology_id}", response_model=Dict[str, Any])
 async def update_technology(
     technology_id: UUID,
-    name: Optional[str] = None,
-    description: Optional[str] = None,
-    visibility: Optional[str] = None,
-    is_active: Optional[bool] = None,
+    payload: TechnologyUpdate,
     db: Session = Depends(get_db),
 ):
     """Update a technology."""
     service = TechnologyService()
     technology = service.get_technology(technology_id)
-    
     if technology is None:
         raise NotFoundError("Technology", str(technology_id))
-    
-    update_data = {}
-    if name is not None:
-        update_data["name"] = name
-    if description is not None:
-        update_data["description"] = description
-    if visibility is not None:
-        update_data["visibility"] = TechnologyVisibility(visibility)
-    if is_active is not None:
-        update_data["is_active"] = is_active
-    
+
+    update_data: Dict[str, Any] = {}
+    if payload.name is not None:
+        update_data["name"] = payload.name.strip()
+    if payload.slug is not None:
+        update_data["slug"] = payload.slug.strip().lower().replace(" ", "-").replace("_", "-")
+    if payload.description is not None:
+        update_data["description"] = payload.description
+    if payload.icon is not None:
+        update_data["icon"] = payload.icon
+    if payload.colour is not None:
+        update_data["colour"] = payload.colour
+    if payload.display_order is not None:
+        update_data["display_order"] = payload.display_order
+    if payload.visibility is not None:
+        update_data["visibility"] = TechnologyVisibility(payload.visibility.value)
+    if payload.is_active is not None:
+        update_data["is_active"] = payload.is_active
+
     updated = service.update_technology(technology_id, **update_data)
-    
     if updated is None:
         raise NotFoundError("Technology", str(technology_id))
-    
-    return {
-        "id": str(updated.id),
-        "name": updated.name,
-        "slug": updated.slug,
-        "description": updated.description,
-        "visibility": updated.visibility.value,
-        "is_active": updated.is_active,
-    }
+    return _serialize_technology(updated, db)
 
 
 @technology_routes.delete("/{technology_id}")
@@ -181,10 +196,8 @@ async def archive_technology(
     """Archive (soft delete) a technology."""
     service = TechnologyService()
     archived = service.archive_technology(technology_id)
-    
     if archived is None:
         raise NotFoundError("Technology", str(technology_id))
-    
     return {
         "message": "Technology archived successfully",
         "technology_id": str(technology_id),
@@ -199,10 +212,8 @@ async def restore_technology(
     """Restore an archived technology."""
     service = TechnologyService()
     restored = service.restore_technology(technology_id)
-    
     if restored is None:
         raise NotFoundError("Technology", str(technology_id))
-    
     return {
         "message": "Technology restored successfully",
         "technology_id": str(technology_id),
@@ -217,15 +228,11 @@ async def activate_technology(
     """Activate a technology."""
     service = TechnologyService()
     technology = service.get_technology(technology_id)
-    
     if technology is None:
         raise NotFoundError("Technology", str(technology_id))
-    
     updated = service.update_technology(technology_id, is_active=True)
-    
     if updated is None:
         raise NotFoundError("Technology", str(technology_id))
-    
     return {
         "message": "Technology activated successfully",
         "technology_id": str(technology_id),

@@ -1,85 +1,96 @@
-import React from 'react';
-import { useAuth } from '../hooks/useApi';
-import { Loader2, Database, Code, BarChart3, Settings, MessageCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import { useAllQuestions, useQuestionOptions } from '../hooks/useApi';
+import { Database, Loader2, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export default function SystemDesignPage() {
-  const { user } = useAuth();
+  const [difficulty, setDifficulty] = useState('');
+  const [technologyId, setTechnologyId] = useState('');
+  const { data: options } = useQuestionOptions();
+  const { data, isLoading } = useAllQuestions({
+    question_type: 'system-design',
+    difficulty: difficulty || undefined,
+    technology_id: technologyId || undefined,
+  });
+
+  const questions = data?.questions || [];
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 p-4">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            System Design
-          </h1>
-          <p className="text-slate-600 mt-1">
-            Prepare for system design interview questions
+          <h1 className="text-2xl font-bold text-slate-900">System Design</h1>
+          <p className="text-slate-600 text-sm mt-1">
+            {questions.length} system design question{questions.length === 1 ? '' : 's'} from PostgreSQL
           </p>
         </div>
-
-        {/* Categories/Topics */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-          <div className="bg-white rounded-lg border border-slate-200 p-6 hover:shadow-sm transition-shadow">
-            <div className="h-12 w-12 rounded-lg bg-blue-100 flex items-center justify-center mb-4">
-              <Database className="h-6 w-6 text-blue-500" />
-            </div>
-            <h3 className="text-lg font-medium text-slate-900">Design Scalable Systems</h3>
-            <p className="text-slate-500 mt-2">Design systems that handle growth</p>
-            <Link
-              to="/system-design/scalability"
-              className="mt-3 inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-blue-50 text-blue-600 text-sm hover:bg-blue-100 transition-colors"
-            >
-              View →
-            </Link>
-          </div>
-          <div className="bg-white rounded-lg border border-slate-200 p-6 hover:shadow-sm transition-shadow">
-            <div className="h-12 w-12 rounded-lg bg-purple-100 flex items-center justify-center mb-4">
-              <Code className="h-6 w-6 text-purple-500" />
-            </div>
-            <h3 className="text-lg font-medium text-slate-900">API Architecture</h3>
-            <p className="text-slate-500 mt-2">Design robust APIs</p>
-            <Link
-              to="/system-design/api-architecture"
-              className="mt-3 inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-purple-50 text-purple-600 text-sm hover:bg-purple-100 transition-colors"
-            >
-              View →
-            </Link>
-          </div>
-          <div className="bg-white rounded-lg border border-slate-200 p-6 hover:shadow-sm transition-shadow">
-            <div className="h-12 w-12 rounded-lg bg-green-100 flex items-center justify-center mb-4">
-              <MessageCircle className="h-6 w-6 text-green-500" />
-            </div>
-            <h3 className="text-lg font-medium text-slate-900">Data Modeling</h3>
-            <p className="text-slate-500 mt-2">Design data structures</p>
-            <Link
-              to="/system-design/data-modeling"
-              className="mt-3 inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-green-50 text-green-600 text-sm hover:bg-green-100 transition-colors"
-            >
-              View →
-            </Link>
-          </div>
-        </div>
-
-        {/* No system design messages */}
-        <div className="bg-white rounded-lg border border-slate-200 p-8 text-center">
-          <Loader2 className="h-12 w-12 text-slate-300 mx-auto mb-4 animate-spin" />
-          <h3 className="text-lg font-medium text-slate-900 mb-2">
-            No system design content yet
-          </h3>
-          <p className="text-slate-500 mb-4">
-            Start by creating system design questions through the question management system
-          </p>
-          <Link
-            to="/questions/create"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 transition-colors"
-          >
-            <Plus className="h-4 w-4" />
-            Create Question
-          </Link>
-        </div>
+        <Link
+          to="/questions/create"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
+        >
+          <Plus className="h-4 w-4" />
+          Create Question
+        </Link>
       </div>
+
+      <div className="flex flex-wrap gap-3">
+        <select
+          value={technologyId}
+          onChange={(e) => setTechnologyId(e.target.value)}
+          className="px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm"
+        >
+          <option value="">All Technologies</option>
+          {(options?.technologies || []).map((t) => (
+            <option key={t.id} value={t.id}>{t.name}</option>
+          ))}
+        </select>
+        <select
+          value={difficulty}
+          onChange={(e) => setDifficulty(e.target.value)}
+          className="px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm"
+        >
+          <option value="">All Difficulties</option>
+          {(options?.difficulties || []).map((d) => (
+            <option key={d.value} value={d.value}>{d.label}</option>
+          ))}
+        </select>
+      </div>
+
+      {isLoading ? (
+        <div className="flex justify-center py-12">
+          <Loader2 className="h-7 w-7 animate-spin text-blue-600" />
+        </div>
+      ) : questions.length === 0 ? (
+        <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">
+          <Database className="h-10 w-10 text-slate-300 mx-auto mb-3" />
+          <p className="text-slate-600 text-sm">No system design questions match your filters.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4">
+          {questions.map((q) => (
+            <Link
+              key={q.id}
+              to={`/questions/${q.id}`}
+              className="block bg-white rounded-xl border border-slate-200 p-5 hover:shadow-sm transition-shadow"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-xs font-medium text-purple-600 mb-1">
+                    {q.technology_name} · {q.topic_name}
+                  </p>
+                  <h3 className="font-semibold text-slate-900">{q.question}</h3>
+                  {q.short_answer && (
+                    <p className="text-sm text-slate-600 mt-1 line-clamp-2">{q.short_answer}</p>
+                  )}
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-700 capitalize shrink-0">
+                  {q.difficulty}
+                </span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
