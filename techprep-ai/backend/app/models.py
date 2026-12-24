@@ -158,13 +158,13 @@ class User(BaseModel):
     # Relationships
     personal_technologies = relationship(
         "Technology",
-        foreign_keys=[Technology.owner_id],
+        foreign_keys="Technology.owner_id",
         back_populates="owner",
         cascade="all, delete-orphan",
     )
     personal_questions = relationship(
         "Question",
-        foreign_keys=[Question.created_by],
+        foreign_keys="Question.created_by",
         back_populates="creator",
         cascade="all, delete-orphan",
     )
@@ -341,12 +341,12 @@ class Technology(BaseModel):
     )
     
     @property
-    def is-global(self) -> bool:
+    def is_global(self) -> bool:
         """Check if technology is visible globally."""
         return self.visibility == TechnologyVisibility.GLOBAL
     
     @property
-    def is-private(self) -> bool:
+    def is_private(self) -> bool:
         """Check if technology is private to owner."""
         return self.visibility == TechnologyVisibility.PRIVATE
     
@@ -470,7 +470,6 @@ class Topic(BaseModel):
             "category_id", 
             name="uq_topics_name_category",
         ),
-        Index("ix_topics_category_id", "category_id"),
     )
     
     def __repr__(self) -> str:
@@ -549,6 +548,12 @@ class Question(BaseModel):
         nullable=False,
         index=True,
     )
+    topic_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("topics.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     created_by: Mapped[Optional[UUID]] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),
@@ -559,11 +564,27 @@ class Question(BaseModel):
         DateTime(timezone=True),
         nullable=True,
     )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=expression.true(),
+        nullable=False,
+    )
+    display_order: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        nullable=False,
+    )
     
     # Relationships
     topic = relationship(
         "Topic",
         back_populates="questions",
+    )
+    bookmarks_ref = relationship(
+        "Bookmark",
+        back_populates="question",
+        cascade="all, delete-orphan",
+        foreign_keys="Bookmark.question_id",
     )
     code_examples = relationship(
         "QuestionCodeExample",
@@ -595,6 +616,11 @@ class Question(BaseModel):
         back_populates="question",
         cascade="all, delete-orphan",
     )
+    notes = relationship(
+        "UserNote",
+        back_populates="question",
+        cascade="all, delete-orphan",
+    )
     creator = relationship(
         "User",
         foreign_keys=[created_by],
@@ -611,11 +637,6 @@ class Question(BaseModel):
             # Note: Full normalization would require LOWER() but SQL unique constraint
             # works with exact text. We'll handle normalization at application level.
         ),
-        Index("ix_questions_topic_id", "topic_id"),
-        Index("ix_questions_difficulty", "difficulty"),
-        Index("ix_questions_status", "status"),
-        Index("ix_questions_visibility", "visibility"),
-        Index("ix_questions_created_by", "created_by"),
     )
     
     @property
@@ -634,14 +655,42 @@ class Question(BaseModel):
         return self.status == QuestionStatus.ARCHIVED
     
     @property
-    def is-global(self) -> bool:
+    def is_global(self) -> bool:
         """Check if question is globally visible."""
         return self.visibility == "global"
     
     @property
-    def is-private(self) -> bool:
+    def is_private(self) -> bool:
         """Check if question is private to creator."""
         return self.visibility == "private"
+    
+    @property
+    def category_id(self) -> Optional[UUID]:
+        """Get the category ID through the topic relationship."""
+        if self.topic:
+            return self.topic.category_id
+        return None
+    
+    @property
+    def technology_id(self) -> Optional[UUID]:
+        """Get the technology ID through the topic -> category -> technology chain."""
+        if self.topic and self.topic.category:
+            return self.topic.category.technology_id
+        return None
+    
+    @property
+    def category_name(self) -> Optional[str]:
+        """Get the category name through the topic relationship."""
+        if self.topic and self.topic.category:
+            return self.topic.category.name
+        return None
+    
+    @property
+    def technology_name(self) -> Optional[str]:
+        """Get the technology name through the topic -> category -> technology chain."""
+        if self.topic and self.topic.category and self.topic.category.technology:
+            return self.topic.category.technology.name
+        return None
     
     def __repr__(self) -> str:
         return f"<Question(id={self.id[:8]}... difficulty={self.difficulty} visibility={self.visibility})>"
@@ -803,7 +852,6 @@ class Tag(BaseModel):
             "owner_id", 
             name="uq_tags_name_owner",
         ),
-        Index("ix_tags_owner_id", "owner_id"),
     )
     
     def __repr__(self) -> str:
@@ -834,14 +882,9 @@ class QuestionTag(BaseModel):
         nullable=False,
     )
     
-    # Relationships
-    question = relationship(
-        "Question",
-        back_populates="tags",
-    )
-    tag = relationship(
-        "Tag",
-    )
+    # Relationships (overlap with the many-to-many Question.tags / Tag.questions)
+    question = relationship("Question", overlaps="questions,tags")
+    tag = relationship("Tag", overlaps="questions,tags")
     
     __table_args__ = (
         UniqueConstraint(
@@ -983,11 +1026,6 @@ class Bookmark(BaseModel):
     __tablename__ = "bookmarks"
     
     # Columns
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        server_default=func.now(),
-        nullable=False,
-    )
     
     # Relationships
     user_id: Mapped[UUID] = mapped_column(
@@ -1010,8 +1048,6 @@ class Bookmark(BaseModel):
             "question_id", 
             name="uq_bookmarks_user_question",
         ),
-        Index("ix_bookmarks_user_id", "user_id"),
-        Index("ix_bookmarks_question_id", "question_id"),
     )
     
     # Relationships
@@ -1033,16 +1069,6 @@ class UserNote(BaseModel):
     # Columns
     note: Mapped[Text] = mapped_column(
         Text,
-        nullable=False,
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        server_default=func.now(),
-        nullable=False,
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        onupdate=func.now(),
         nullable=False,
     )
     
@@ -1193,8 +1219,6 @@ class PracticeSession(BaseModel):
     )
     
     __table_args__ = (
-        Index("ix_practice_sessions_user_id", "user_id"),
-        Index("ix_practice_sessions_technology_id", "technology_id"),
         Index("ix_practice_sessions_status", "status"),
     )
     
@@ -1240,7 +1264,7 @@ class PracticeAnswer(BaseModel):
         ForeignKey("practice_sessions.id", ondelete="CASCADE"),
         nullable=False,
     )
-    question_id: Mapped[UUID] = mapped_column(
+    question_id: Mapped[Optional[UUID]] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("questions.id", ondelete="SET NULL"),
         nullable=True,

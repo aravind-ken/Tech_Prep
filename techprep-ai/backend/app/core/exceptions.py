@@ -21,6 +21,10 @@ class TechPrepAPIError(Exception):
         self.error_code = error_code
         self.headers = headers or {}
         super().__init__(self.detail)
+    
+    def raise_http(self):
+        """Raise this exception for use in endpoint handlers."""
+        raise self
 
 
 class NotFoundError(TechPrepAPIError):

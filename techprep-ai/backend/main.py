@@ -8,7 +8,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import settings
-from app.core.exceptions import TechPrepAPIError, NotFoundError, BadRequestError
+from app.core.exceptions import (
+    TechPrepAPIError,
+    NotFoundError,
+    BadRequestError,
+    ForbiddenError,
+    UnauthorizedError,
+)
 from app.core.logging import logger, AuditLogger
 
 # Import API routers

@@ -1,0 +1,177 @@
+"""Auth endpoints for TechPrep AI.
+User registration, login, logout, and password management.
+"""
+
+from fastapi import APIRouter, Depends, HTTPException, status, Response, Request, Form
+from sqlalchemy.orm import Session
+from uuid import UUID
+from typing import Optional, Dict, Any
+
+from app.core.db.session import get_db
+from app.core.security import (
+    generate_jwt_token,
+    verify_password,
+    hash_password,
+    generate_csrf_token,
+)
+from app.core.exceptions import ConflictError, UnauthorizedError
+from app.models import User, UserRole
+from app.schemas import Token, TokenPayload
+from app.repositories.user_repository import UserRepository
+
+auth_router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+@auth_router.post("/register", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED)
+async def register_user(
+    email: str = Form(...),
+    username: str = Form(...),
+    password: str = Form(...),
+    full_name: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    """Register a new user."""
+    repo = UserRepository(db)
+    
+    # Check if email already exists
+    existing_user = repo.get_by_email(email)
+    if existing_user:
+        raise ConflictError(f"Email {email} already registered")
+    
+    # Check if username already exists
+    existing_username = repo.get_by_username(username)
+    if existing_username:
+        raise ConflictError(f"Username {username} already taken")
+    
+    # Create user
+    hashed_password = hash_password(password)
+    user = repo.create(
+        username=username,
+        email=email,
+        password_hash=hashed_password,
+        full_name=full_name,
+        role=UserRole.LEARNER,
+    )
+    
+    return {
+        "id": str(user.id),
+        "username": user.username,
+        "email": user.email,
+        "full_name": user.full_name,
+        "role": user.role.value,
+    }
+
+
+@auth_router.post("/login", response_model=Dict[str, Any])
+async def login(
+    response: Response,
+    email: str = Form(...),
+    password: str = Form(...),
+    refresh_token: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    """Authenticate a user and return tokens."""
+    repo = UserRepository(db)
+    
+    user = repo.get_by_email(email)
+    if not user:
+        raise UnauthorizedError("Invalid email or password")
+    
+    if not verify_password(password, user.password_hash):
+        raise UnauthorizedError("Invalid email or password")
+    
+    if not user.is_active:
+        raise UnauthorizedError("User account is inactive")
+    
+    # Generate tokens
+    access_token = generate_jwt_token(str(user.id))
+    
+    # Set refresh token as HttpOnly cookie
+    response.set_cookie(
+        key="refresh_token",
+        value=access_token,
+        httponly=True,
+        secure=False,
+        samesite="strict",
+        max_age=7 * 24 * 60 * 60,
+    )
+    
+    # Generate CSRF token
+    csrf_token = generate_csrf_token()
+    response.set_cookie(
+        key="csrf_token",
+        value=csrf_token,
+        httponly=False,
+        secure=False,
+        samesite="strict",
+    )
+    
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user": {
+            "id": str(user.id),
+            "username": user.username,
+            "email": user.email,
+            "full_name": user.full_name,
+            "role": user.role.value,
+        },
+    }
+
+
+@auth_router.post("/logout")
+async def logout(response: Response):
+    """Logout a user by clearing cookies."""
+    response.delete_cookie(key="refresh_token")
+    response.delete_cookie(key="csrf_token")
+    
+    return {"message": "Logged out successfully"}
+
+
+@auth_router.post("/refresh")
+async def refresh_token(
+    refresh_token: Optional[str] = None,
+):
+    """Refresh an access token using the refresh token cookie."""
+    from app.core.security import decode_jwt_token
+    
+    if not refresh_token:
+        raise UnauthorizedError("Refresh token not provided")
+    
+    payload = decode_jwt_token(refresh_token)
+    if not payload:
+        raise UnauthorizedError("Invalid or expired refresh token")
+    
+    user_id = payload.get("sub")
+    if not user_id:
+        raise UnauthorizedError("Invalid token payload")
+    
+    # Generate new access token
+    new_token = generate_jwt_token(user_id)
+    
+    return {
+        "access_token": new_token,
+        "token_type": "bearer",
+    }
+
+
+@auth_router.get("/me")
+async def get_current_user(
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Get the current authenticated user."""
+    from app.core.dependencies import get_current_active_user
+    
+    try:
+        user = get_current_active_user(request=request, db=db)
+        return {
+            "id": str(user.id),
+            "username": user.username,
+            "email": user.email,
+            "full_name": user.full_name,
+            "role": user.role.value,
+            "is_active": user.is_active,
+        }
+    except Exception as e:
+        raise UnauthorizedError("Could not validate credentials")

@@ -12,6 +12,33 @@ from sqlalchemy import select, and_, or_, func, exists
 
 from app.core.db.session import SessionLocal
 from app.core.db.base import BaseModel
+from app.models import (
+    User,
+    Technology,
+    TechnologyVisibility,
+    Category,
+    CategoryVisibility,
+    Topic,
+    Question,
+    DifficultyLevel,
+    QuestionType,
+    QuestionStatus,
+    QuestionProgressStatus,
+    PracticeSessionType,
+    PracticeSessionStatus,
+    PracticeSession,
+    QuestionProgress,
+    Bookmark,
+    UserNote,
+    QuestionTag,
+    QuestionCodeExample,
+    QuestionFollowup,
+    QuestionReference,
+    PracticeAnswer,
+    Tag,
+    AuditLog,
+)
+
 from app.core.exceptions import (
     NotFoundError,
     BadRequestError,
@@ -21,18 +48,30 @@ from app.core.exceptions import (
 )
 from app.core.logging import AuditLogger
 
+import json
+
 
 class BaseService:
     """Base service with common functionality."""
     
     def __init__(self, repository=None):
-        self.repository = repository
         self.db: Session = SessionLocal()
+        if repository is not None:
+            # Accept either a repository class or an instance. Repositories need
+            # the service's session so all operations share one transaction.
+            if isinstance(repository, type):
+                repository = repository(self.db)
+            elif getattr(repository, "db", None) is None:
+                repository.db = self.db
+            if not hasattr(repository, "get_by_id") and hasattr(repository, "get"):
+                repository.get_by_id = repository.get
+        self.repository = repository
     
     def __del__(self):
         """Ensure session is closed."""
-        if self.db is not None:
-            self.db.close()
+        db = getattr(self, "db", None)
+        if db is not None:
+            db.close()
     
     def _commit(self) -> None:
         """Commit the current transaction."""
@@ -60,6 +99,9 @@ class BaseService:
             result = operation_func(self.db)
             self._commit()
             return result
+        except TechPrepAPIError:
+            self._rollback()
+            raise
         except Exception:
             self._rollback()
             raise DatabaseError(
@@ -67,12 +109,13 @@ class BaseService:
             )
 
 
+
 class TechnologyService(BaseService):
     """Service for technology operations."""
     
     def __init__(self):
         from app.repositories.technology_repository import TechnologyRepository
-        super().__init__(TechnologyRepository())
+        super().__init__(TechnologyRepository)
     
     def create_technology(
         self,
@@ -83,6 +126,7 @@ class TechnologyService(BaseService):
         colour: Optional[str] = None,
         visibility: TechnologyVisibility = TechnologyVisibility.PRIVATE,
         owner_id: Optional[UUID] = None,
+        is_active: bool = True,
     ) -> Technology:
         """Create a new technology."""
         
@@ -110,6 +154,7 @@ class TechnologyService(BaseService):
                 colour=colour,
                 visibility=visibility,
                 owner_id=owner_id,
+                is_active=is_active,
             )
             db.add(technology)
             return technology
@@ -143,11 +188,11 @@ class TechnologyService(BaseService):
         result = self.db.execute(statement)
         return result.scalars().all()
     
-    def get-global-technologies(self) -> List[Technology]:
+    def get_global_technologies(self) -> List[Technology]:
         """Get all global technologies."""
         return self.get_all_technologies(visibility=TechnologyVisibility.GLOBAL)
     
-    def get-private-technologies(self, user_id: UUID) -> List[Technology]:
+    def get_private_technologies(self, user_id: UUID) -> List[Technology]:
         """Get private technologies for a specific user."""
         return self.get_all_technologies(
             visibility=TechnologyVisibility.PRIVATE,
@@ -237,7 +282,7 @@ class CategoryService(BaseService):
     
     def __init__(self):
         from app.repositories.category_repository import CategoryRepository
-        super().__init__(CategoryRepository())
+        super().__init__(CategoryRepository)
     
     def create_category(
         self,
@@ -245,6 +290,7 @@ class CategoryService(BaseService):
         technology_id: UUID,
         description: Optional[str] = None,
         visibility: CategoryVisibility = CategoryVisibility.GLOBAL,
+        is_active: bool = True,
     ) -> Category:
         """Create a new category."""
         
@@ -269,6 +315,7 @@ class CategoryService(BaseService):
                 technology_id=technology_id,
                 description=description,
                 visibility=visibility,
+                is_active=is_active,
             )
             db.add(category)
             return category
@@ -318,6 +365,8 @@ class CategoryService(BaseService):
                     question.is_active = False
                     question.archived_at = func.now()
                     db.add(question)
+            
+            return category
         
         return self._execute_in_transaction(operation)
     
@@ -345,6 +394,8 @@ class CategoryService(BaseService):
                             question.is_active = True
                             question.archived_at = None
                             db.add(question)
+            
+            return category
         
         return self._execute_in_transaction(operation)
 
@@ -354,13 +405,14 @@ class TopicService(BaseService):
     
     def __init__(self):
         from app.repositories.topic_repository import TopicRepository
-        super().__init__(TopicRepository())
+        super().__init__(TopicRepository)
     
     def create_topic(
         self,
         name: str,
         category_id: UUID,
         description: Optional[str] = None,
+        is_active: bool = True,
     ) -> Topic:
         """Create a new topic."""
         
@@ -384,6 +436,7 @@ class TopicService(BaseService):
                 name=name,
                 category_id=category_id,
                 description=description,
+                is_active=is_active,
             )
             db.add(topic)
             return topic
@@ -428,6 +481,8 @@ class TopicService(BaseService):
                 question.is_active = False
                 question.archived_at = func.now()
                 db.add(question)
+            
+            return topic
         
         return self._execute_in_transaction(operation)
     
@@ -448,6 +503,8 @@ class TopicService(BaseService):
                     question.is_active = True
                     question.archived_at = None
                     db.add(question)
+            
+            return topic
         
         return self._execute_in_transaction(operation)
 
@@ -457,7 +514,7 @@ class QuestionService(BaseService):
     
     def __init__(self):
         from app.repositories.question_repository import QuestionRepository
-        super().__init__(QuestionRepository())
+        super().__init__(QuestionRepository)
     
     def create_question(
         self,
@@ -548,7 +605,7 @@ class QuestionService(BaseService):
         result = self.db.execute(statement)
         return result.scalars().all()
     
-    def get-global-questions(self) -> List[Question]:
+    def get_global_questions(self) -> List[Question]:
         """Get all globally published questions."""
         statement = select(Question).where(
             Question.visibility == "global",
@@ -559,7 +616,7 @@ class QuestionService(BaseService):
         result = self.db.execute(statement)
         return result.scalars().all()
     
-    def get-personal-questions(self, user_id: UUID) -> List[Question]:
+    def get_personal_questions(self, user_id: UUID) -> List[Question]:
         """Get personal questions for a user."""
         statement = select(Question).where(
             Question.created_by == user_id,
@@ -585,6 +642,7 @@ class QuestionService(BaseService):
             question.is_active = False
             question.archived_at = func.now()
             db.add(question)
+            return question
         
         return self._execute_in_transaction(operation)
     
@@ -598,6 +656,7 @@ class QuestionService(BaseService):
             question.is_active = True
             question.archived_at = None
             db.add(question)
+            return question
         
         return self._execute_in_transaction(operation)
     
@@ -610,6 +669,7 @@ class QuestionService(BaseService):
         def operation(db: Session) -> Question:
             question.is_frequently_asked = not question.is_frequently_asked
             db.add(question)
+            return question
         
         return self._execute_in_transaction(operation)
 
@@ -619,7 +679,7 @@ class TagService(BaseService):
     
     def __init__(self):
         from app.repositories.tag_repository import TagRepository
-        super().__init__(TagRepository())
+        super().__init__(TagRepository)
     
     def create_tag(
         self,
@@ -665,7 +725,7 @@ class TagService(BaseService):
         result = self.db.execute(statement)
         return result.scalar_one_or_none()
     
-    def get-tags-by-user(self, user_id: UUID) -> List[Tag]:
+    def get_tags_by_user(self, user_id: UUID) -> List[Tag]:
         """Get all tags for a user."""
         statement = select(Tag).where(
             Tag.owner_id == user_id,
@@ -675,7 +735,7 @@ class TagService(BaseService):
         result = self.db.execute(statement)
         return result.scalars().all()
     
-    def get-global-tags(self) -> List[Tag]:
+    def get_global_tags(self) -> List[Tag]:
         """Get all global tags (no owner)."""
         statement = select(Tag).where(
             Tag.owner_id.is_(None),
@@ -700,6 +760,7 @@ class TagService(BaseService):
         def operation(db: Session) -> bool:
             tag.is_active = False
             db.add(tag)
+            return True
         
         return self._execute_in_transaction(operation)
 
@@ -709,7 +770,7 @@ class QuestionTagService(BaseService):
     
     def __init__(self):
         from app.repositories.question_tag_repository import QuestionTagRepository
-        super().__init__(QuestionTagRepository())
+        super().__init__(QuestionTagRepository)
     
     def add_tag_to_question(
         self, question_id: UUID, tag_id: UUID
@@ -775,7 +836,7 @@ class QuestionTagService(BaseService):
         result = self.db.execute(statement)
         return result.scalars().all()
     
-    def get-questions-by-tag(self, tag_id: UUID) -> List[Question]:
+    def get_questions_by_tag(self, tag_id: UUID) -> List[Question]:
         """Get all questions with a specific tag."""
         statement = select(Question).join(QuestionTag).where(
             QuestionTag.tag_id == tag_id,
@@ -793,7 +854,7 @@ class QuestionCodeExampleService(BaseService):
         from app.repositories.question_code_example_repository import (
             QuestionCodeExampleRepository,
         )
-        super().__init__(QuestionCodeExampleRepository())
+        super().__init__(QuestionCodeExampleRepository)
     
     def create_code_example(
         self,
@@ -846,7 +907,7 @@ class QuestionFollowupService(BaseService):
         from app.repositories.question_followup_repository import (
             QuestionFollowupRepository,
         )
-        super().__init__(QuestionFollowupRepository())
+        super().__init__(QuestionFollowupRepository)
     
     def create_followup(
         self,
@@ -867,7 +928,7 @@ class QuestionFollowupService(BaseService):
         
         return self._execute_in_transaction(operation)
     
-    def get-followups-by-question(self, question_id: UUID) -> List[QuestionFollowup]:
+    def get_followups_by_question(self, question_id: UUID) -> List[QuestionFollowup]:
         """Get all follow-ups for a question."""
         statement = select(QuestionFollowup).where(
             QuestionFollowup.question_id == question_id,
@@ -876,7 +937,7 @@ class QuestionFollowupService(BaseService):
         result = self.db.execute(statement)
         return result.scalars().all()
     
-    def update-followup(
+    def update_followup(
         self, followup_id: UUID, **kwargs: Any
     ) -> Optional[QuestionFollowup]:
         """Update a follow-up."""
@@ -890,7 +951,7 @@ class QuestionReferenceService(BaseService):
         from app.repositories.question_reference_repository import (
             QuestionReferenceRepository,
         )
-        super().__init__(QuestionReferenceRepository())
+        super().__init__(QuestionReferenceRepository)
     
     def create_reference(
         self,
@@ -911,7 +972,7 @@ class QuestionReferenceService(BaseService):
         
         return self._execute_in_transaction(operation)
     
-    def get-references-by-question(self, question_id: UUID) -> List[QuestionReference]:
+    def get_references_by_question(self, question_id: UUID) -> List[QuestionReference]:
         """Get all references for a question."""
         statement = select(QuestionReference).where(
             QuestionReference.question_id == question_id,
@@ -920,7 +981,7 @@ class QuestionReferenceService(BaseService):
         result = self.db.execute(statement)
         return result.scalars().all()
     
-    def update-reference(
+    def update_reference(
         self, reference_id: UUID, **kwargs: Any
     ) -> Optional[QuestionReference]:
         """Update a reference."""
@@ -934,9 +995,9 @@ class QuestionProgressService(BaseService):
         from app.repositories.question_progress_repository import (
             QuestionProgressRepository,
         )
-        super().__init__(QuestionProgressRepository())
+        super().__init__(QuestionProgressRepository)
     
-    def update-progress(
+    def update_progress(
         self,
         user_id: UUID,
         question_id: UUID,
@@ -1000,7 +1061,7 @@ class QuestionProgressService(BaseService):
         
         return self._execute_in_transaction(operation)
     
-    def get-progress-by-user-question(
+    def get_progress_by_user_question(
         self, user_id: UUID, question_id: UUID
     ) -> Optional[QuestionProgress]:
         """Get progress for a specific user and question."""
@@ -1012,7 +1073,7 @@ class QuestionProgressService(BaseService):
         result = self.db.execute(statement)
         return result.scalar_one_or_none()
     
-    def get-progress-by-user(self, user_id: UUID) -> List[QuestionProgress]:
+    def get_progress_by_user(self, user_id: UUID) -> List[QuestionProgress]:
         """Get all progress for a user."""
         statement = select(QuestionProgress).where(
             QuestionProgress.user_id == user_id,
@@ -1021,7 +1082,7 @@ class QuestionProgressService(BaseService):
         result = self.db.execute(statement)
         return result.scalars().all()
     
-    def get-pending-revisions(self, user_id: UUID) -> List[QuestionProgress]:
+    def get_pending_revisions(self, user_id: UUID) -> List[QuestionProgress]:
         """Get questions pending revision for a user."""
         from datetime import datetime, timezone
         now = datetime.now(timezone.utc)
@@ -1046,9 +1107,9 @@ class BookmarkService(BaseService):
     
     def __init__(self):
         from app.repositories.bookmark_repository import BookmarkRepository
-        super().__init__(BookmarkRepository())
+        super().__init__(BookmarkRepository)
     
-    def toggle-bookmark(self, user_id: UUID, question_id: UUID) -> Optional[Bookmark]:
+    def toggle_bookmark(self, user_id: UUID, question_id: UUID) -> Optional[Bookmark]:
         """Toggle a bookmark for a question."""
         
         def operation(db: Session) -> Optional[Bookmark]:
@@ -1078,7 +1139,7 @@ class BookmarkService(BaseService):
         
         return self._execute_in_transaction(operation)
     
-    def is-bookmarked(self, user_id: UUID, question_id: UUID) -> bool:
+    def is_bookmarked(self, user_id: UUID, question_id: UUID) -> bool:
         """Check if a question is bookmarked by a user."""
         bookmark = (
             db.execute(
@@ -1092,7 +1153,7 @@ class BookmarkService(BaseService):
         
         return bookmark is not None
     
-    def get-bookmarks-by-user(self, user_id: UUID) -> List[Bookmark]:
+    def get_bookmarks_by_user(self, user_id: UUID) -> List[Bookmark]:
         """Get all bookmarks for a user."""
         statement = select(Bookmark).where(
             Bookmark.user_id == user_id,
@@ -1107,9 +1168,9 @@ class UserNoteService(BaseService):
     
     def __init__(self):
         from app.repositories.user_note_repository import UserNoteRepository
-        super().__init__(UserNoteRepository())
+        super().__init__(UserNoteRepository)
     
-    def create-note(
+    def create_note(
         self,
         user_id: UUID,
         question_id: UUID,
@@ -1147,7 +1208,7 @@ class UserNoteService(BaseService):
         
         return self._execute_in_transaction(operation)
     
-    def get-note-by-user-question(
+    def get_note_by_user_question(
         self, user_id: UUID, question_id: UUID
     ) -> Optional[UserNote]:
         """Get a note for a specific user and question."""
@@ -1159,7 +1220,7 @@ class UserNoteService(BaseService):
         result = self.db.execute(statement)
         return result.scalar_one_or_none()
     
-    def get-notes-by-user(self, user_id: UUID) -> List[UserNote]:
+    def get_notes_by_user(self, user_id: UUID) -> List[UserNote]:
         """Get all notes for a user."""
         statement = select(UserNote).where(
             UserNote.user_id == user_id,
@@ -1176,9 +1237,9 @@ class PracticeSessionService(BaseService):
         from app.repositories.practice_session_repository import (
             PracticeSessionRepository,
         )
-        super().__init__(PracticeSessionRepository())
+        super().__init__(PracticeSessionRepository)
     
-    def create-session(
+    def create_session(
         self,
         user_id: UUID,
         technology_id: Optional[UUID],
@@ -1199,11 +1260,11 @@ class PracticeSessionService(BaseService):
         
         return self._execute_in_transaction(operation)
     
-    def get-session(self, session_id: UUID) -> Optional[PracticeSession]:
+    def get_session(self, session_id: UUID) -> Optional[PracticeSession]:
         """Get a practice session by ID."""
         return self.repository.get_by_id(session_id)
     
-    def get-sessions-by-user(self, user_id: UUID) -> List[PracticeSession]:
+    def get_sessions_by_user(self, user_id: UUID) -> List[PracticeSession]:
         """Get all practice sessions for a user."""
         statement = select(PracticeSession).where(
             PracticeSession.user_id == user_id,
@@ -1212,7 +1273,7 @@ class PracticeSessionService(BaseService):
         result = self.db.execute(statement)
         return result.scalars().all()
     
-    def complete-session(
+    def complete_session(
         self, session_id: UUID, score: float, status: PracticeSessionStatus
     ) -> Optional[PracticeSession]:
         """Complete a practice session."""
@@ -1238,9 +1299,9 @@ class PracticeAnswerService(BaseService):
         from app.repositories.practice_answer_repository import (
             PracticeAnswerRepository,
         )
-        super().__init__(PracticeAnswerRepository())
+        super().__init__(PracticeAnswerRepository)
     
-    def create-answer(
+    def create_answer(
         self,
         session_id: UUID,
         question_id: UUID,
@@ -1286,7 +1347,7 @@ class PracticeAnswerService(BaseService):
         
         return self._execute_in_transaction(operation)
     
-    def get-answers-by-session(self, session_id: UUID) -> List[PracticeAnswer]:
+    def get_answers_by_session(self, session_id: UUID) -> List[PracticeAnswer]:
         """Get all answers for a practice session."""
         statement = select(PracticeAnswer).where(
             PracticeAnswer.session_id == session_id,
@@ -1301,9 +1362,9 @@ class AuditLogService(BaseService):
     
     def __init__(self):
         from app.repositories.audit_log_repository import AuditLogRepository
-        super().__init__(AuditLogRepository())
+        super().__init__(AuditLogRepository)
     
-    def log-action(
+    def log_action(
         self,
         user_id: UUID,
         action: str,

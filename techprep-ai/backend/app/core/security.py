@@ -5,7 +5,14 @@ Handles password hashing with Argon2 and JWT token management.
 
 import hashlib
 import secrets
+import time
 from typing import Optional, Tuple
+
+# Import security settings from config
+from app.core.config import settings, JWT_SECRET_KEY, ALGORITHM
+
+# Secret used to sign JWTs (kept as a module-level name for helper functions below)
+SECRET_KEY = JWT_SECRET_KEY
 
 # Argon2 password hashing
 def hash_password(password: str) -> str:
