@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+*.venv/
+.env
+*.env.local
+
+# Docker
+.dockerignore
+
+# IDE
+.vscode/
+.idea/
+
+# Database
+postgres_data/
+
+# Logs
+*.log
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# FastAPI
+.hatch.toml
+pyproject.toml
