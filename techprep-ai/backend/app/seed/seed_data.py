@@ -692,6 +692,503 @@ SEED_TREE = [
             },
         ],
     },
+    # --------------------------------------------------------
+    # Python Frameworks
+    # --------------------------------------------------------
+    {
+        "name": "FastAPI",
+        "slug": "fastapi",
+        "description": "High-performance async Python web framework with Pydantic v2 and OpenAPI.",
+        "icon": "code",
+        "colour": "teal",
+        "display_order": 7,
+        "categories": [
+            {
+                "name": "API Design & Validation",
+                "description": "Pydantic models, dependency injection, routing, and OpenAPI schemas.",
+                "display_order": 1,
+                "topics": [
+                    {
+                        "name": "Dependency Injection",
+                        "description": "Depends(), yield dependencies, database sessions, and overrides.",
+                        "display_order": 1,
+                        "questions": [
+                            {
+                                "question": "How does FastAPI dependency injection work with yield for database session cleanup?",
+                                "short_answer": "Code before yield runs before the endpoint (setup), the yielded value is injected, and code in finally after yield always runs after the response is sent (cleanup).",
+                                "detailed_answer": "A generator dependency like get_db() creates a SQLAlchemy session, yields it to the path operation, and closes it in a finally block even if the endpoint raises an exception. Dependencies are cached per request by default and can be overridden cleanly in tests via app.dependency_overrides.",
+                                "practical_example": "def get_db():\n    db = SessionLocal()\n    try:\n        yield db\n    finally:\n        db.close()",
+                                "real_world_use_case": "Managing DB sessions, auth context, rate limiters, and tenant scoping consistently across FastAPI routers.",
+                                "common_mistakes": "Forgetting try/finally around yield, causing leaked DB connections when exceptions occur.",
+                                "difficulty": DifficultyLevel.BEGINNER,
+                                "question_type": QuestionType.THEORETICAL,
+                                "experience_level": "Junior",
+                                "estimated_reading_minutes": 5,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": True,
+                                "tags": ["fastapi", "python", "sql"],
+                            },
+                        ],
+                    },
+                    {
+                        "name": "Pydantic v2 Validation",
+                        "description": "BaseModel schemas, field validators, response models, and serialization.",
+                        "display_order": 2,
+                        "questions": [
+                            {
+                                "question": "Why should you define separate request and response Pydantic schemas in FastAPI?",
+                                "short_answer": "To avoid leaking sensitive fields (like password_hash), decouple API contracts from DB models, and enforce strict input/output validation.",
+                                "detailed_answer": "Using SQLAlchemy models directly as responses risks accidental field exposure and lazy-load errors. Separate Create/Update/Response schemas let you validate only writable fields on input, serialize computed fields cleanly on output, and generate accurate OpenAPI docs.",
+                                "difficulty": DifficultyLevel.BEGINNER,
+                                "question_type": QuestionType.THEORETICAL,
+                                "experience_level": "Junior",
+                                "estimated_reading_minutes": 5,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": True,
+                                "tags": ["fastapi", "python"],
+                            },
+                        ],
+                    },
+                ],
+            },
+            {
+                "name": "Async, Middleware & Security",
+                "description": "Event loop safety, background tasks, CORS, and JWT authentication.",
+                "display_order": 2,
+                "topics": [
+                    {
+                        "name": "Sync vs Async Endpoints",
+                        "description": "Threadpool execution for def routes vs event loop for async def.",
+                        "display_order": 1,
+                        "questions": [
+                            {
+                                "question": "What happens if you call a blocking SQLAlchemy query inside an async def FastAPI endpoint?",
+                                "short_answer": "It blocks the entire event loop, stalling concurrent requests until the query finishes. Use regular def (runs in a worker threadpool) or true async SQLAlchemy.",
+                                "detailed_answer": "FastAPI runs plain def path operations in Starlette's threadpool automatically, isolating blocking I/O. An async def route runs directly on the main event loop thread—any synchronous blocking call (requests, time.sleep, sync DB driver) degrades concurrency and spikes tail latency across all users.",
+                                "difficulty": DifficultyLevel.INTERMEDIATE,
+                                "question_type": QuestionType.DEBUGGING,
+                                "experience_level": "Mid-level",
+                                "estimated_reading_minutes": 6,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": True,
+                                "tags": ["fastapi", "python", "concurrency", "performance"],
+                            },
+                        ],
+                    },
+                    {
+                        "name": "Background Tasks & Lifespan",
+                        "description": "BackgroundTasks, lifespan events, and graceful shutdown.",
+                        "display_order": 2,
+                        "questions": [
+                            {
+                                "question": "When should you use FastAPI BackgroundTasks vs a durable queue like Celery or Redis Queue?",
+                                "short_answer": "Use BackgroundTasks for lightweight, non-critical post-response work (metrics, small emails). Use Celery/RQ/Kafka for heavy, retriable, or crash-safe jobs.",
+                                "detailed_answer": "BackgroundTasks execute in the same web server process after the HTTP response is sent. If the container restarts or crashes, in-flight tasks are lost, and CPU-heavy tasks steal resources from API traffic. Durable queues provide retries, dead-letter queues, horizontal scaling, and persistence.",
+                                "difficulty": DifficultyLevel.INTERMEDIATE,
+                                "question_type": QuestionType.SCENARIO_BASED,
+                                "experience_level": "Mid-level",
+                                "estimated_reading_minutes": 6,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": False,
+                                "tags": ["fastapi", "system-design"],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+    },
+    {
+        "name": "Django",
+        "slug": "django",
+        "description": "Batteries-included Python web framework, Django ORM, and Django REST Framework.",
+        "icon": "layers",
+        "colour": "emerald",
+        "display_order": 8,
+        "categories": [
+            {
+                "name": "Django ORM & Migrations",
+                "description": "QuerySets, select_related, prefetch_related, transactions, and migrations.",
+                "display_order": 1,
+                "topics": [
+                    {
+                        "name": "Query Optimization",
+                        "description": "select_related vs prefetch_related, indexes, and F/Q expressions.",
+                        "display_order": 1,
+                        "questions": [
+                            {
+                                "question": "Explain the difference between select_related() and prefetch_related() in Django ORM.",
+                                "short_answer": "select_related() uses SQL JOINs for single-valued relationships (ForeignKey/OneToOne). prefetch_related() runs a separate query with IN (...) and joins in Python for multi-valued relationships (ManyToMany/reverse FK).",
+                                "detailed_answer": "Both prevent N+1 queries. Use select_related() when traversing forward ForeignKey or OneToOne links so everything returns in one SQL query. Use prefetch_related() (optionally with Prefetch objects) for reverse ForeignKeys and ManyToMany collections to avoid huge cartesian row multiplication from JOINs.",
+                                "difficulty": DifficultyLevel.INTERMEDIATE,
+                                "question_type": QuestionType.THEORETICAL,
+                                "experience_level": "Mid-level",
+                                "estimated_reading_minutes": 6,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": True,
+                                "tags": ["django", "python", "sql", "performance"],
+                            },
+                        ],
+                    },
+                    {
+                        "name": "Zero-Downtime Migrations",
+                        "description": "Safe schema changes on large production PostgreSQL tables.",
+                        "display_order": 2,
+                        "questions": [
+                            {
+                                "question": "How do you safely rename or drop a column in Django with zero downtime?",
+                                "short_answer": "Use the expand-and-contract pattern across multiple deploys: add the new column, dual-write & backfill, switch reads, stop writing old column, then drop it.",
+                                "detailed_answer": "Renaming a column in one migration breaks running app instances that still query the old name. In production, add the nullable new column first, update code to write both and backfill old rows in batches, switch reads to the new column, remove references in code, and only drop the old column in a subsequent deploy.",
+                                "difficulty": DifficultyLevel.ADVANCED,
+                                "question_type": QuestionType.SCENARIO_BASED,
+                                "experience_level": "Senior",
+                                "estimated_reading_minutes": 8,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": True,
+                                "tags": ["django", "sql", "system-design"],
+                            },
+                        ],
+                    },
+                ],
+            },
+            {
+                "name": "DRF & Architecture",
+                "description": "Serializers, ViewSets, permissions, middleware, and signals.",
+                "display_order": 2,
+                "topics": [
+                    {
+                        "name": "Middleware & Signals",
+                        "description": "Request/response pipeline and when to avoid signals.",
+                        "display_order": 1,
+                        "questions": [
+                            {
+                                "question": "What are the pitfalls of overusing Django signals for core business logic?",
+                                "short_answer": "Signals create hidden control flow, make debugging/testing harder, can silently trigger outside transactions, and don't run on bulk_create()/update().",
+                                "detailed_answer": "Prefer explicit service-layer functions called directly from views/tasks for core workflows. Reserve signals for loosely coupled side effects, and use transaction.on_commit() when triggering emails or Celery tasks so they only run if the DB commit succeeds.",
+                                "difficulty": DifficultyLevel.INTERMEDIATE,
+                                "question_type": QuestionType.THEORETICAL,
+                                "experience_level": "Mid-level",
+                                "estimated_reading_minutes": 6,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": False,
+                                "tags": ["django", "python"],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+    },
+    {
+        "name": "Flask",
+        "slug": "flask",
+        "description": "Lightweight WSGI Python framework with Blueprints and flexible extensions.",
+        "icon": "code",
+        "colour": "amber",
+        "display_order": 9,
+        "categories": [
+            {
+                "name": "Core Architecture",
+                "description": "App factory pattern, Blueprints, application and request contexts.",
+                "display_order": 1,
+                "topics": [
+                    {
+                        "name": "App Factory & Blueprints",
+                        "description": "Structuring modular Flask apps for testing and multiple configs.",
+                        "display_order": 1,
+                        "questions": [
+                            {
+                                "question": "Why use the application factory pattern (create_app) and Blueprints in Flask?",
+                                "short_answer": "create_app() lets you instantiate multiple isolated apps with different configs (e.g., testing vs production) and avoids circular imports; Blueprints organize routes modularly.",
+                                "detailed_answer": "Instead of creating a global app = Flask(__name__) at module import time, create_app(config) initializes extensions with init_app(app) and registers Blueprints. This enables clean pytest fixtures, separate staging/prod settings, and scalable feature-based directory structure.",
+                                "practical_example": "def create_app(config_name='default'):\n    app = Flask(__name__)\n    app.config.from_object(config[config_name])\n    db.init_app(app)\n    app.register_blueprint(api_bp, url_prefix='/api')\n    return app",
+                                "difficulty": DifficultyLevel.BEGINNER,
+                                "question_type": QuestionType.THEORETICAL,
+                                "experience_level": "Junior",
+                                "estimated_reading_minutes": 5,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": True,
+                                "tags": ["flask", "python"],
+                            },
+                        ],
+                    },
+                    {
+                        "name": "Request & App Contexts",
+                        "description": "Context locals (g, current_app, request) and teardown hooks.",
+                        "display_order": 2,
+                        "questions": [
+                            {
+                                "question": "What is the difference between Flask's application context and request context?",
+                                "short_answer": "Application context holds app-level state (current_app, g) usable in CLI scripts/tasks; request context holds per-HTTP-request state (request, session) and pushes an app context if needed.",
+                                "detailed_answer": "Flask uses ContextVar-backed proxies so code can access current_app, g, request, and session cleanly without passing them through every function. CLI commands or Celery tasks push app.app_context() without needing a fake HTTP request.",
+                                "difficulty": DifficultyLevel.INTERMEDIATE,
+                                "question_type": QuestionType.THEORETICAL,
+                                "experience_level": "Mid-level",
+                                "estimated_reading_minutes": 6,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": False,
+                                "tags": ["flask", "python"],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+    },
+    # --------------------------------------------------------
+    # AI / ML / Agent Frameworks
+    # --------------------------------------------------------
+    {
+        "name": "PyTorch",
+        "slug": "pytorch",
+        "description": "Deep learning framework covering tensors, autograd, training, and GPU optimization.",
+        "icon": "brain",
+        "colour": "rose",
+        "display_order": 10,
+        "categories": [
+            {
+                "name": "Tensors, Autograd & Training",
+                "description": "Dynamic graphs, training loops, mixed precision, and debugging.",
+                "display_order": 1,
+                "topics": [
+                    {
+                        "name": "Autograd & Gradient Flow",
+                        "description": "zero_grad(), backward(), detach(), and inference_mode().",
+                        "display_order": 1,
+                        "questions": [
+                            {
+                                "question": "Why must you call optimizer.zero_grad() before loss.backward() in a PyTorch training loop?",
+                                "short_answer": "PyTorch accumulates gradients by default (.grad += new_grad) instead of overwriting them, so omitting zero_grad() sums gradients across batches.",
+                                "detailed_answer": "Accumulation is useful intentionally for gradient accumulation (simulating larger batch sizes across micro-batches), RNNs, or multi-loss training. For standard mini-batch SGD/Adam, call optimizer.zero_grad(set_to_none=True) each step to clear old gradients and slightly reduce memory overhead.",
+                                "difficulty": DifficultyLevel.BEGINNER,
+                                "question_type": QuestionType.THEORETICAL,
+                                "experience_level": "Junior",
+                                "estimated_reading_minutes": 5,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": True,
+                                "tags": ["pytorch", "ai"],
+                            },
+                            {
+                                "question": "Write a minimal PyTorch evaluation step using torch.inference_mode() and explain how it differs from model.eval().",
+                                "short_answer": "model.eval() changes layer behavior (Dropout/BatchNorm), while torch.inference_mode() disables autograd tracking and view overhead to save memory and speed up inference.",
+                                "detailed_answer": "Developers often assume model.eval() turns off gradient computation—it does not! Always pair model.eval() with torch.inference_mode() (or torch.no_grad()) during validation and production serving.",
+                                "practical_example": "model.eval()\nwith torch.inference_mode():\n    logits = model(inputs)",
+                                "difficulty": DifficultyLevel.BEGINNER,
+                                "question_type": QuestionType.CODING,
+                                "experience_level": "Junior",
+                                "estimated_reading_minutes": 5,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": True,
+                                "tags": ["pytorch", "ai", "performance"],
+                            },
+                        ],
+                    },
+                    {
+                        "name": "Mixed Precision & DDP",
+                        "description": "torch.amp, BF16/FP16, and DistributedDataParallel.",
+                        "display_order": 2,
+                        "questions": [
+                            {
+                                "question": "How does BF16 mixed-precision training differ from FP16 in PyTorch?",
+                                "short_answer": "BF16 shares FP32's exponent range so it rarely overflows/underflows and usually needs no GradScaler, whereas FP16 has a narrower range requiring dynamic loss scaling.",
+                                "detailed_answer": "FP16 offers slightly higher mantissa precision (10 bits vs 7 bits) but a much smaller dynamic range (max ~65504), causing NaN gradients without GradScaler. On Ampere+ GPUs (A100, H100), torch.autocast(device_type='cuda', dtype=torch.bfloat16) offers much greater training stability.",
+                                "difficulty": DifficultyLevel.ADVANCED,
+                                "question_type": QuestionType.THEORETICAL,
+                                "experience_level": "Senior",
+                                "estimated_reading_minutes": 7,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": False,
+                                "tags": ["pytorch", "ai", "performance"],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+    },
+    {
+        "name": "Hugging Face",
+        "slug": "huggingface",
+        "description": "Transformers, Tokenizers, Datasets, PEFT/LoRA, and model serving.",
+        "icon": "sparkles",
+        "colour": "violet",
+        "display_order": 11,
+        "categories": [
+            {
+                "name": "Transformers & Fine-Tuning",
+                "description": "AutoModel, tokenization, LoRA/QLoRA adapters, and quantization.",
+                "display_order": 1,
+                "topics": [
+                    {
+                        "name": "LoRA & QLoRA (PEFT)",
+                        "description": "Low-rank adapters, 4-bit NF4 quantization, and VRAM savings.",
+                        "display_order": 1,
+                        "questions": [
+                            {
+                                "question": "How does QLoRA let you fine-tune a large LLM on a single consumer GPU?",
+                                "short_answer": "It freezes base weights in 4-bit NF4 quantization (with double quantization), trains small low-rank BF16/FP16 LoRA adapters, and uses paged optimizers to avoid OOM spikes.",
+                                "detailed_answer": "Full fine-tuning requires VRAM for weights, gradients, and Adam optimizer states (often 4–6× weight memory). QLoRA compresses the frozen base model to 4 bits via bitsandbytes and only stores optimizer states for ~1% trainable LoRA parameters, cutting memory dramatically with near-full-finetune quality.",
+                                "difficulty": DifficultyLevel.INTERMEDIATE,
+                                "question_type": QuestionType.THEORETICAL,
+                                "experience_level": "Mid-level",
+                                "estimated_reading_minutes": 7,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": True,
+                                "tags": ["huggingface", "llm", "genai"],
+                            },
+                        ],
+                    },
+                    {
+                        "name": "Tokenizers & Padding",
+                        "description": "BPE/SentencePiece, attention masks, and left vs right padding.",
+                        "display_order": 2,
+                        "questions": [
+                            {
+                                "question": "Why must you use left-padding instead of right-padding for batched autoregressive text generation?",
+                                "short_answer": "Decoder-only models generate the next token from the final position in the sequence; right-padding places pad tokens at the end and corrupts generation alignment.",
+                                "detailed_answer": "During training, right-padding works fine with an attention mask. During batched generation (model.generate), every prompt must end at the same rightmost index so the model predicts the first generated token for all rows in parallel—therefore set tokenizer.padding_side = 'left' and ensure pad_token_id is configured.",
+                                "difficulty": DifficultyLevel.INTERMEDIATE,
+                                "question_type": QuestionType.DEBUGGING,
+                                "experience_level": "Mid-level",
+                                "estimated_reading_minutes": 6,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": True,
+                                "tags": ["huggingface", "llm", "debugging"],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+    },
+    {
+        "name": "LlamaIndex",
+        "slug": "llamaindex",
+        "description": "Data framework for LLM applications, indexing, RAG pipelines, and Workflows.",
+        "icon": "database",
+        "colour": "blue",
+        "display_order": 12,
+        "categories": [
+            {
+                "name": "Indexing & Retrieval",
+                "description": "Ingestion pipelines, node parsers, indexes, and query engines.",
+                "display_order": 1,
+                "topics": [
+                    {
+                        "name": "Node Parsers & Indexes",
+                        "description": "Hierarchical chunks, metadata extractors, and VectorStoreIndex.",
+                        "display_order": 1,
+                        "questions": [
+                            {
+                                "question": "Explain the difference between Retriever, Postprocessor, and Response Synthesizer in LlamaIndex.",
+                                "short_answer": "Retriever fetches candidate nodes from the index, Postprocessor filters/reranks/transforms those nodes, and Response Synthesizer builds the final LLM answer from the selected context.",
+                                "detailed_answer": "This modular pipeline makes RAG debugging straightforward: evaluate retrieval recall before blaming the LLM, plug in SentenceTransformerRerank or metadata filters as postprocessors, and swap synthesis modes (compact, refine, tree_summarize) based on context size and latency goals.",
+                                "difficulty": DifficultyLevel.INTERMEDIATE,
+                                "question_type": QuestionType.THEORETICAL,
+                                "experience_level": "Mid-level",
+                                "estimated_reading_minutes": 6,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": True,
+                                "tags": ["llamaindex", "rag", "llm"],
+                            },
+                        ],
+                    },
+                    {
+                        "name": "Incremental Ingestion",
+                        "description": "Docstore hashing, deduplication, and updating changed documents.",
+                        "display_order": 2,
+                        "questions": [
+                            {
+                                "question": "How do you avoid re-embedding unchanged documents during scheduled LlamaIndex ingestion runs?",
+                                "short_answer": "Attach a persistent docstore with docstore_strategy='upserts' so LlamaIndex hashes document content and skips unchanged records while updating modified ones.",
+                                "detailed_answer": "Embedding entire corpora daily wastes API cost and vector DB writes. Use IngestionPipeline with a Redis/Postgres-backed docstore and content hash comparison, handling deletions explicitly when source documents disappear.",
+                                "difficulty": DifficultyLevel.INTERMEDIATE,
+                                "question_type": QuestionType.SCENARIO_BASED,
+                                "experience_level": "Mid-level",
+                                "estimated_reading_minutes": 6,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": False,
+                                "tags": ["llamaindex", "rag", "performance"],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+    },
+    {
+        "name": "CrewAI",
+        "slug": "crewai",
+        "description": "Multi-agent orchestration framework with Agents, Tasks, Crews, and Flows.",
+        "icon": "git-branch",
+        "colour": "orange",
+        "display_order": 13,
+        "categories": [
+            {
+                "name": "Multi-Agent Orchestration",
+                "description": "Sequential vs hierarchical crews, Flows, tools, and guardrails.",
+                "display_order": 1,
+                "topics": [
+                    {
+                        "name": "Crews vs Flows",
+                        "description": "Balancing autonomous delegation with deterministic control.",
+                        "display_order": 1,
+                        "questions": [
+                            {
+                                "question": "When should you combine CrewAI Flows with Crews instead of using a single autonomous Crew?",
+                                "short_answer": "Use Flows for deterministic branching, state management, retries, and API orchestration; embed focused Crews inside Flow steps where autonomous agent reasoning adds value.",
+                                "detailed_answer": "Purely autonomous multi-agent crews can be slow, expensive, and unpredictable in production. Flows give you explicit Python routing (@start, @listen, @router) and typed state while delegating bounded tasks (research, drafting, critique) to specialized Crews with Pydantic output schemas.",
+                                "difficulty": DifficultyLevel.INTERMEDIATE,
+                                "question_type": QuestionType.SYSTEM_DESIGN,
+                                "experience_level": "Mid-level",
+                                "estimated_reading_minutes": 7,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": True,
+                                "tags": ["crewai", "agents", "system-design"],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+    },
+    {
+        "name": "Scikit-learn",
+        "slug": "scikit-learn",
+        "description": "Classical ML framework for preprocessing, pipelines, cross-validation, and modeling.",
+        "icon": "brain",
+        "colour": "green",
+        "display_order": 14,
+        "categories": [
+            {
+                "name": "Pipelines & Validation",
+                "description": "Data leakage prevention, ColumnTransformer, and hyperparameter tuning.",
+                "display_order": 1,
+                "topics": [
+                    {
+                        "name": "Leakage-Free Pipelines",
+                        "description": "Fitting scalers, encoders, and models strictly inside CV folds.",
+                        "display_order": 1,
+                        "questions": [
+                            {
+                                "question": "How do Pipeline and ColumnTransformer prevent data leakage during cross-validation?",
+                                "short_answer": "They refit imputers, scalers, and encoders separately on each training fold and only call .transform() on the validation fold, preventing validation statistics from leaking into training.",
+                                "detailed_answer": "Calling StandardScaler().fit_transform(X) on the full dataset before train_test_split or GridSearchCV leaks validation mean/variance into training and inflates CV scores. Wrapping preprocessing and estimators in a sklearn Pipeline guarantees strict fold isolation and simplifies production serialization.",
+                                "practical_example": "pipe = Pipeline([\n    ('prep', ColumnTransformer([('num', StandardScaler(), num_cols)])),\n    ('clf', LogisticRegression(class_weight='balanced')),\n])\nscores = cross_val_score(pipe, X_train, y_train, cv=5, scoring='roc_auc')",
+                                "difficulty": DifficultyLevel.BEGINNER,
+                                "question_type": QuestionType.THEORETICAL,
+                                "experience_level": "Junior",
+                                "estimated_reading_minutes": 5,
+                                "status": QuestionStatus.PUBLISHED,
+                                "is_frequently_asked": True,
+                                "tags": ["scikit-learn", "python", "ai", "evaluation"],
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+    },
 ]
 
 
@@ -708,6 +1205,8 @@ def seed() -> None:
             "python", "concurrency", "performance", "debugging", "sql",
             "ai", "evaluation", "llm", "genai", "rag", "embeddings",
             "langchain", "langgraph", "agents", "system-design",
+            "fastapi", "django", "flask", "pytorch", "huggingface",
+            "llamaindex", "crewai", "scikit-learn",
         ]
         for name in tag_names:
             tag = db.execute(select(Tag).where(Tag.slug == name)).scalar_one_or_none()

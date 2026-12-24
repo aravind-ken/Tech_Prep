@@ -10,6 +10,11 @@ const colorStyles: Record<string, { bg: string; text: string }> = {
   green: { bg: 'bg-green-100', text: 'text-green-600' },
   indigo: { bg: 'bg-indigo-100', text: 'text-indigo-600' },
   orange: { bg: 'bg-orange-100', text: 'text-orange-600' },
+  teal: { bg: 'bg-teal-100', text: 'text-teal-600' },
+  emerald: { bg: 'bg-emerald-100', text: 'text-emerald-600' },
+  amber: { bg: 'bg-amber-100', text: 'text-amber-600' },
+  rose: { bg: 'bg-rose-100', text: 'text-rose-600' },
+  violet: { bg: 'bg-violet-100', text: 'text-violet-600' },
 };
 
 export default function DashboardPage() {

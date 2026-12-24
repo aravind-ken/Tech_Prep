@@ -186,6 +186,11 @@ export default function EditTechnologyPage() {
                 <option value="green">Green</option>
                 <option value="indigo">Indigo</option>
                 <option value="orange">Orange</option>
+                <option value="teal">Teal</option>
+                <option value="emerald">Emerald</option>
+                <option value="amber">Amber</option>
+                <option value="rose">Rose</option>
+                <option value="violet">Violet</option>
               </select>
             </div>
           </div>
