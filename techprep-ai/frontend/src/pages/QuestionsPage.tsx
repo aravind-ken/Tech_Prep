@@ -20,19 +20,6 @@ export default function QuestionsPage() {
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const technologies = techData?.technologies || [];
-  const categories = catData?.categories || [];
-  const topics = topicData?.topics || [];
-
-  // Wait for data to load
-  if (techLoading || catLoading || topicLoading) {
-    return (
-      <div className="flex justify-center items-center min-h-[400px]">
-        <Loader2 className="h-8 w-8 animate-spin" />
-      </div>
-    );
-  }
-
   const {
     register,
     handleSubmit,
@@ -72,6 +59,19 @@ export default function QuestionsPage() {
       })
     ),
   });
+
+  const technologies = techData?.technologies || [];
+  const categories = catData?.categories || [];
+  const topics = topicData?.topics || [];
+
+  // Wait for data to load
+  if (techLoading || catLoading || topicLoading) {
+    return (
+      <div className="flex justify-center items-center min-h-[400px]">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
+    );
+  }
 
   const onSubmit = async (data: {
     topic_id: string;
