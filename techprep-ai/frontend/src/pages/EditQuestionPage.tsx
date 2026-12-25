@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useQuestion, useQuestionOptions, useUpdateQuestion } from '../hooks/useApi';
+import { useAuth, useQuestion, useQuestionOptions, useUpdateQuestion } from '../hooks/useApi';
 import { getErrorMessage } from '../lib/api';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
@@ -36,7 +36,20 @@ type QuestionFormData = z.infer<typeof questionSchema>;
 
 export default function EditQuestionPage() {
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
   const navigate = useNavigate();
+
+  if (user?.role !== 'admin') {
+    return (
+      <div className="max-w-3xl mx-auto bg-red-50 border border-red-200 rounded-lg p-6 text-red-700">
+        <p className="font-medium">Admin access required.</p>
+        <p className="text-sm mt-2">Only administrators can edit questions.</p>
+        <Link to="/questions" className="text-sm underline mt-4 inline-block">
+          Back to questions
+        </Link>
+      </div>
+    );
+  }
 
   const { data: question, isLoading: questionLoading, error: questionError } = useQuestion(id || '');
   const { data: options, isLoading: optionsLoading } = useQuestionOptions();

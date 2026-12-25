@@ -8,6 +8,7 @@ from uuid import UUID
 from typing import Optional, Dict, Any
 from pydantic import BaseModel
 
+from app.core.config import settings
 from app.core.db.session import get_db
 from app.core.dependencies import get_current_active_user
 from app.core.security import (
@@ -94,16 +95,18 @@ async def login(
         raise UnauthorizedError("User account is inactive")
     
     # Generate tokens
-    access_token = generate_jwt_token(str(user.id))
+    access_token = generate_jwt_token(
+        str(user.id), expires_minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
+    )
     
     # Set refresh token as HttpOnly cookie
     response.set_cookie(
         key="refresh_token",
         value=access_token,
         httponly=True,
-        secure=False,
+        secure=settings.is_production,
         samesite="strict",
-        max_age=7 * 24 * 60 * 60,
+        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
     )
     
     # Generate CSRF token
@@ -112,7 +115,7 @@ async def login(
         key="csrf_token",
         value=csrf_token,
         httponly=False,
-        secure=False,
+        secure=settings.is_production,
         samesite="strict",
     )
     

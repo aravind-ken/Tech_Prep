@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useAllQuestions, useArchiveQuestion, useQuestionOptions } from '../hooks/useApi';
+import { useAuth, useAllQuestions, useArchiveQuestion, useQuestionOptions } from '../hooks/useApi';
 import { getErrorMessage } from '../lib/api';
 import {
   AlertCircle,
@@ -28,6 +28,7 @@ const statusClasses: Record<string, string> = {
 };
 
 export default function QuestionsPage() {
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTechnology, setSelectedTechnology] = useState(searchParams.get('technology_id') || '');
@@ -102,13 +103,15 @@ export default function QuestionsPage() {
             Showing {questions.length} question{questions.length === 1 ? '' : 's'} from PostgreSQL
           </p>
         </div>
-        <Link
-          to="/questions/create"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 transition-colors"
-        >
-          <Plus className="h-4 w-4" />
-          Create Question
-        </Link>
+        {user?.role === 'admin' && (
+          <Link
+            to="/questions/create"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 transition-colors"
+          >
+            <Plus className="h-4 w-4" />
+            Create Question
+          </Link>
+        )}
       </div>
 
       {/* Filters */}
@@ -256,13 +259,15 @@ export default function QuestionsPage() {
                 Clear Filters
               </button>
             ) : (
-              <Link
-                to="/questions/create"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
-              >
-                <Plus className="h-4 w-4" />
-                Create Question
-              </Link>
+              user?.role === 'admin' && (
+                <Link
+                  to="/questions/create"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
+                >
+                  <Plus className="h-4 w-4" />
+                  Create Question
+                </Link>
+              )
             )}
           </div>
         ) : (
@@ -340,22 +345,26 @@ export default function QuestionsPage() {
                         >
                           <Eye className="h-4 w-4" />
                         </Link>
-                        <Link
-                          to={`/questions/${q.id}/edit`}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50"
-                          title="Edit"
-                        >
-                          <Edit className="h-4 w-4" />
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => handleArchive(q.id)}
-                          disabled={archiveMutation.isPending}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-50"
-                          title="Archive"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        {user?.role === 'admin' && (
+                          <>
+                            <Link
+                              to={`/questions/${q.id}/edit`}
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50"
+                              title="Edit"
+                            >
+                              <Edit className="h-4 w-4" />
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => handleArchive(q.id)}
+                              disabled={archiveMutation.isPending}
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-50"
+                              title="Archive"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>

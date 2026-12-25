@@ -1,0 +1,26 @@
+[Unit]
+Description=TechPrep AI FastAPI Backend
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=deploy
+Group=deploy
+WorkingDirectory=/home/deploy/techprep-ai/techprep-ai/backend
+EnvironmentFile=/home/deploy/techprep-ai/techprep-ai/backend/.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/deploy/techprep-ai/techprep-ai/backend/.venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000 --workers 2 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+# Basic systemd hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/home/deploy/techprep-ai/techprep-ai/backend
+
+[Install]
+WantedBy=multi-user.target

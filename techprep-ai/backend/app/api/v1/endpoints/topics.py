@@ -10,8 +10,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.db.session import get_db
+from app.core.dependencies import get_admin_user
 from app.core.exceptions import NotFoundError
-from app.models import Category, Question, Technology, Topic
+from app.models import Category, Question, Technology, Topic, User
 from app.schemas import TopicCreate, TopicUpdate
 from app.services import CategoryService, TopicService
 
@@ -52,9 +53,10 @@ def _serialize_topic(t: Topic, db: Session) -> Dict[str, Any]:
 @topic_routes.post("/", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED, include_in_schema=False)
 async def create_topic(
     payload: TopicCreate,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Create a new topic under a category."""
+    """Create a new topic under a category. Admin only."""
     cat_service = CategoryService()
     category = cat_service.get_category(payload.category_id)
     if category is None:
@@ -131,9 +133,10 @@ async def get_topic(
 async def update_topic(
     topic_id: UUID,
     payload: TopicUpdate,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Update a topic."""
+    """Update a topic. Admin only."""
     service = TopicService()
     topic = service.get_topic(topic_id)
     if topic is None:
@@ -158,9 +161,10 @@ async def update_topic(
 @topic_routes.delete("/{topic_id}")
 async def archive_topic(
     topic_id: UUID,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Archive (soft delete) a topic."""
+    """Archive (soft delete) a topic. Admin only."""
     service = TopicService()
     archived = service.archive_topic(topic_id)
     if archived is None:
@@ -174,9 +178,10 @@ async def archive_topic(
 @topic_routes.post("/{topic_id}/restore")
 async def restore_topic(
     topic_id: UUID,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Restore an archived topic."""
+    """Restore an archived topic. Admin only."""
     service = TopicService()
     restored = service.restore_topic(topic_id)
     if restored is None:

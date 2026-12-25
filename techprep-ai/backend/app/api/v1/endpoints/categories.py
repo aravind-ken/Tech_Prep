@@ -10,8 +10,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.db.session import get_db
+from app.core.dependencies import get_admin_user
 from app.core.exceptions import NotFoundError
-from app.models import Category, CategoryVisibility, Technology, Topic
+from app.models import Category, CategoryVisibility, Technology, Topic, User
 from app.schemas import CategoryCreate, CategoryUpdate
 from app.services import CategoryService, TechnologyService
 
@@ -49,9 +50,10 @@ def _serialize_category(c: Category, db: Session) -> Dict[str, Any]:
 @category_routes.post("/", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED, include_in_schema=False)
 async def create_category(
     payload: CategoryCreate,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Create a new category under a technology."""
+    """Create a new category under a technology. Admin only."""
     tech_service = TechnologyService()
     technology = tech_service.get_technology(payload.technology_id)
     if technology is None:
@@ -127,9 +129,10 @@ async def get_category(
 async def update_category(
     category_id: UUID,
     payload: CategoryUpdate,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Update a category."""
+    """Update a category. Admin only."""
     service = CategoryService()
     category = service.get_category(category_id)
     if category is None:
@@ -156,9 +159,10 @@ async def update_category(
 @category_routes.delete("/{category_id}")
 async def archive_category(
     category_id: UUID,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Archive (soft delete) a category."""
+    """Archive (soft delete) a category. Admin only."""
     service = CategoryService()
     archived = service.archive_category(category_id)
     if archived is None:
@@ -172,9 +176,10 @@ async def archive_category(
 @category_routes.post("/{category_id}/restore")
 async def restore_category(
     category_id: UUID,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Restore an archived category."""
+    """Restore an archived category. Admin only."""
     service = CategoryService()
     restored = service.restore_category(category_id)
     if restored is None:

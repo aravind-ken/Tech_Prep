@@ -1,6 +1,6 @@
 import React from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { useMyBookmarks, useQuestion, useToggleBookmark } from '../hooks/useApi';
+import { useAuth, useMyBookmarks, useQuestion, useToggleBookmark } from '../hooks/useApi';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -14,6 +14,7 @@ import {
 
 export default function QuestionDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
   const { data: question, isLoading, error } = useQuestion(id || '');
   const { data: bookmarksData } = useMyBookmarks();
   const toggleBookmark = useToggleBookmark();
@@ -74,13 +75,15 @@ export default function QuestionDetailPage() {
           >
             <Bookmark className={`h-5 w-5 ${isBookmarked ? 'fill-current' : ''}`} />
           </button>
-          <Link
-            to={`/questions/${id}/edit`}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <Edit className="h-4 w-4" />
-            Edit
-          </Link>
+          {user?.role === 'admin' && (
+            <Link
+              to={`/questions/${id}/edit`}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Edit className="h-4 w-4" />
+              Edit
+            </Link>
+          )}
         </div>
       </div>
 

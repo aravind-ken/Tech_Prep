@@ -606,8 +606,10 @@ class QuestionService(BaseService):
         visibility: Optional[str] = None,
         search: Optional[str] = None,
         is_active: Optional[bool] = True,
+        skip: int = 0,
+        limit: int = 20,
     ) -> List[Question]:
-        """Get all questions with optional filtering."""
+        """Get all questions with optional filtering and pagination."""
         statement = select(Question)
         if technology_id is not None or category_id is not None:
             statement = statement.join(Topic, Question.topic_id == Topic.id)
@@ -638,7 +640,7 @@ class QuestionService(BaseService):
             )
         if is_active is not None:
             statement = statement.where(Question.is_active == is_active)
-        statement = statement.order_by(Question.display_order, Question.created_at.desc())
+        statement = statement.order_by(Question.display_order, Question.created_at.desc()).offset(skip).limit(limit)
         return self.db.execute(statement).scalars().all()
 
     def get_questions_by_topic(

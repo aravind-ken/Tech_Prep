@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db.session import get_db
+from app.core.dependencies import get_admin_user
 from app.core.exceptions import NotFoundError
 from app.models import (
     Category,
@@ -20,6 +21,7 @@ from app.models import (
     Tag,
     Technology,
     Topic,
+    User,
 )
 from app.schemas import QuestionCreate, QuestionUpdate
 from app.services import (
@@ -218,9 +220,10 @@ async def get_question_options(db: Session = Depends(get_db)):
 @question_routes.post("/", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED, include_in_schema=False)
 async def create_question(
     payload: QuestionCreate,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Create a new question under a topic."""
+    """Create a new question under a topic. Admin only."""
     topic_service = TopicService()
     topic = topic_service.get_topic(payload.topic_id)
     if topic is None:
@@ -267,9 +270,11 @@ async def list_all_questions(
     status_param: Optional[str] = Query(None, alias="status"),
     visibility: Optional[str] = None,
     search: Optional[str] = None,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
-    """List all questions with optional filtering."""
+    """List all questions with optional filtering and pagination."""
     service = QuestionService()
     questions = service.get_all_questions(
         technology_id=technology_id,
@@ -281,10 +286,14 @@ async def list_all_questions(
         visibility=visibility,
         search=search,
         is_active=True,
+        skip=skip,
+        limit=limit,
     )
     return {
         "questions": [_serialize_question(q, db) for q in questions],
         "total": len(questions),
+        "skip": skip,
+        "limit": limit,
     }
 
 
@@ -296,9 +305,11 @@ async def list_questions(
     status_param: Optional[str] = Query(None, alias="status"),
     status_filter: Optional[str] = None,
     visibility: Optional[str] = None,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
-    """List questions for a topic."""
+    """List questions for a topic with pagination."""
     topic_service = TopicService()
     topic = topic_service.get_topic(topic_id)
     if topic is None:
@@ -313,11 +324,15 @@ async def list_questions(
         status=QuestionStatus(effective_status) if effective_status else None,
         visibility=visibility,
         is_active=True,
+        skip=skip,
+        limit=limit,
     )
     return {
         "questions": [_serialize_question(q, db) for q in questions],
         "total": len(questions),
         "topic_id": str(topic_id),
+        "skip": skip,
+        "limit": limit,
     }
 
 
@@ -338,9 +353,10 @@ async def get_question(
 async def update_question(
     question_id: UUID,
     payload: QuestionUpdate,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Update a question."""
+    """Update a question. Admin only."""
     service = QuestionService()
     question = service.get_question(question_id)
     if question is None:
@@ -385,9 +401,10 @@ async def update_question(
 @question_routes.delete("/{question_id}")
 async def archive_question(
     question_id: UUID,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Archive (soft delete) a question."""
+    """Archive (soft delete) a question. Admin only."""
     service = QuestionService()
     archived = service.archive_question(question_id)
     if archived is None:
@@ -401,9 +418,10 @@ async def archive_question(
 @question_routes.post("/{question_id}/restore")
 async def restore_question(
     question_id: UUID,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Restore an archived question."""
+    """Restore an archived question. Admin only."""
     service = QuestionService()
     restored = service.restore_question(question_id)
     if restored is None:
@@ -417,9 +435,10 @@ async def restore_question(
 @question_routes.post("/{question_id}/toggle-frequently-asked")
 async def toggle_frequently_asked(
     question_id: UUID,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Toggle the frequently asked flag on a question."""
+    """Toggle the frequently asked flag on a question. Admin only."""
     service = QuestionService()
     toggled = service.toggle_frequently_asked(question_id)
     if toggled is None:

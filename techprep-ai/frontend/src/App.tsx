@@ -1,7 +1,8 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { queryClient } from './hooks/useApi';
+import { Loader2 } from 'lucide-react';
+import { queryClient, useAuth } from './hooks/useApi';
 
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
@@ -26,6 +27,21 @@ const RequireAuth = ({ children }: { children: React.ReactNode }) => {
   const token = localStorage.getItem('access_token');
   if (!token) {
     return <Navigate to="/login" replace />;
+  }
+  return <>{children}</>;
+};
+
+const RequireAdmin = ({ children }: { children: React.ReactNode }) => {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center min-h-[200px]">
+        <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+  if (!user || user.role !== 'admin') {
+    return <Navigate to="/dashboard" replace />;
   }
   return <>{children}</>;
 };
@@ -59,15 +75,15 @@ function App() {
 
               {/* Technologies */}
               <Route path="technologies" element={<TechnologiesPage />} />
-              <Route path="technologies/create" element={<CreateTechnologyPage />} />
+              <Route path="technologies/create" element={<RequireAdmin><CreateTechnologyPage /></RequireAdmin>} />
               <Route path="technologies/:slug" element={<TechnologyDetailPage />} />
-              <Route path="technologies/:id/edit" element={<EditTechnologyPage />} />
+              <Route path="technologies/:id/edit" element={<RequireAdmin><EditTechnologyPage /></RequireAdmin>} />
 
               {/* Questions */}
               <Route path="questions" element={<QuestionsPage />} />
-              <Route path="questions/create" element={<CreateQuestionPage />} />
+              <Route path="questions/create" element={<RequireAdmin><CreateQuestionPage /></RequireAdmin>} />
               <Route path="questions/:id" element={<QuestionDetailPage />} />
-              <Route path="questions/:id/edit" element={<EditQuestionPage />} />
+              <Route path="questions/:id/edit" element={<RequireAdmin><EditQuestionPage /></RequireAdmin>} />
 
               {/* Practice areas */}
               <Route path="coding" element={<CodingPage />} />

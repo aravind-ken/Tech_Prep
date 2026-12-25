@@ -13,7 +13,9 @@ import json
 
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.db.session import SessionLocal, create_tables
+from app.core.security import hash_password
 from app.models import (
     AuditLog,
     Bookmark,
@@ -40,6 +42,7 @@ from app.models import (
     Topic,
     User,
     UserNote,
+    UserRole,
 )
 
 
@@ -1192,10 +1195,78 @@ SEED_TREE = [
 ]
 
 
+# --------------------------------------------------------
+# Default user seed (auto-created on startup)
+# --------------------------------------------------------
+
+DEFAULT_ADMIN_EMAIL = "admin@example.com"
+DEFAULT_ADMIN_PASSWORD = "Admin123!"
+DEFAULT_LEARNER_EMAIL = "learner@example.com"
+DEFAULT_LEARNER_PASSWORD = "Learner123!"
+
+
+def seed_default_users(db) -> None:
+    """Create default admin and learner users if they don't already exist.
+
+    Reads SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD and SEED_LEARNER_EMAIL /
+    SEED_LEARNER_PASSWORD from .env / environment. In non-production
+    environments, falls back to local demo defaults.
+    """
+    admin_email = settings.SEED_ADMIN_EMAIL or (None if settings.is_production else DEFAULT_ADMIN_EMAIL)
+    admin_password = settings.SEED_ADMIN_PASSWORD or (None if settings.is_production else DEFAULT_ADMIN_PASSWORD)
+    learner_email = settings.SEED_LEARNER_EMAIL or (None if settings.is_production else DEFAULT_LEARNER_EMAIL)
+    learner_password = settings.SEED_LEARNER_PASSWORD or (None if settings.is_production else DEFAULT_LEARNER_PASSWORD)
+
+    if admin_email and admin_password:
+        admin_email_norm = admin_email.lower()
+        admin_user = db.execute(
+            select(User).where(User.email == admin_email_norm)
+        ).scalar_one_or_none()
+        if not admin_user:
+            admin_user = User(
+                username="admin",
+                email=admin_email_norm,
+                password_hash=hash_password(admin_password),
+                full_name="System Administrator",
+                role=UserRole.ADMIN,
+                is_active=True,
+            )
+            db.add(admin_user)
+            db.flush()
+            print(f"Created default admin user: {admin_email_norm}")
+    elif settings.is_production:
+        print("WARNING: SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD not set; skipping admin user seed.")
+
+    if learner_email and learner_password:
+        learner_email_norm = learner_email.lower()
+        learner_user = db.execute(
+            select(User).where(User.email == learner_email_norm)
+        ).scalar_one_or_none()
+        if not learner_user:
+            learner_user = User(
+                username="learner",
+                email=learner_email_norm,
+                password_hash=hash_password(learner_password),
+                full_name="Demo Learner",
+                role=UserRole.LEARNER,
+                is_active=True,
+            )
+            db.add(learner_user)
+            db.flush()
+            print(f"Created default learner user: {learner_email_norm}")
+    elif settings.is_production:
+        print("WARNING: SEED_LEARNER_EMAIL / SEED_LEARNER_PASSWORD not set; skipping learner user seed.")
+
+    db.commit()
+
+
 def seed() -> None:
     create_tables()
     db = SessionLocal()
     try:
+        # Create default admin + learner users first
+        seed_default_users(db)
+
         user = db.execute(select(User).order_by(User.created_at)).scalars().first()
         user_id = user.id if user else None
 

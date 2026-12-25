@@ -1,0 +1,100 @@
+name: Deploy TechPrep AI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify backend syntax & imports
+        working-directory: ./techprep-ai/backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          python -m py_compile main.py app/main.py app/seed/seed_data.py
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Type-check and build frontend
+        working-directory: ./techprep-ai/frontend
+        run: |
+          npm ci
+          npm run type-check
+          npm run build
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy to VPS over SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SERVER: ${{ secrets.SERVER_HOST }}
+          USER: ${{ secrets.SERVER_USER }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${SSH_KEY}" || -z "${SERVER}" || -z "${USER}" ]]; then
+            echo "Deployment secrets (SSH_PRIVATE_KEY, SERVER_HOST, SERVER_USER) are not configured. Skipping deploy."
+            exit 0
+          fi
+
+          eval "$(ssh-agent -s)"
+          echo "$SSH_KEY" | tr -d '\r' | ssh-add -
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          ssh-keyscan -H "$SERVER" >> ~/.ssh/known_hosts
+
+          # Sync repository safely WITHOUT deleting server secrets, venv, or built files
+          rsync -avz --delete \
+            --exclude='.git/' \
+            --exclude='.env' \
+            --exclude='.venv/' \
+            --exclude='__pycache__/' \
+            --exclude='node_modules/' \
+            --exclude='dist/' \
+            --exclude='backups/' \
+            ./ "$USER@$SERVER:/home/$USER/techprep-ai/"
+
+          ssh "$USER@$SERVER" bash -s <<'EOF'
+            set -euo pipefail
+            APP_DIR="/home/deploy/techprep-ai/techprep-ai"
+            WEB_ROOT="/var/www/techprep-ai/frontend"
+            BACKUP_ROOT="/var/www/techprep-ai/frontend-backup"
+
+            # Backend update
+            cd "$APP_DIR/backend"
+            source .venv/bin/activate
+            pip install -r requirements.txt
+            python -m app.seed.seed_data
+            sudo /usr/bin/systemctl restart techprep-ai
+
+            # Frontend build + rollback-safe swap
+            cd "$APP_DIR/frontend"
+            npm ci
+            npm run build
+            sudo /bin/rm -rf "$BACKUP_ROOT"
+            if [[ -d "$WEB_ROOT" ]]; then
+              sudo /bin/cp -r "$WEB_ROOT" "$BACKUP_ROOT"
+            fi
+            sudo /bin/mkdir -p "$WEB_ROOT"
+            sudo /bin/rm -rf "$WEB_ROOT"/*
+            sudo /bin/cp -r dist/* "$WEB_ROOT/"
+            sudo /bin/chown -R www-data:www-data /var/www/techprep-ai
+            sudo /usr/bin/systemctl reload nginx
+          EOF

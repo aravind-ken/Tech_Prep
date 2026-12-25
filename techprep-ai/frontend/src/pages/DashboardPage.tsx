@@ -58,11 +58,16 @@ export default function DashboardPage() {
           </div>
         ) : technologies.length === 0 ? (
           <div className="bg-white rounded-xl border border-slate-200 p-6 text-center text-sm text-slate-500">
-            No technologies found.{' '}
-            <Link to="/technologies/create" className="text-blue-600 underline">
-              Create your first technology
-            </Link>
-            .
+            No technologies found.
+            {user?.role === 'admin' && (
+              <>
+                {' '}
+                <Link to="/technologies/create" className="text-blue-600 underline">
+                  Create your first technology
+                </Link>
+                .
+              </>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -99,12 +104,14 @@ export default function DashboardPage() {
           Jump straight into creating content or practicing questions.
         </p>
         <div className="flex flex-wrap gap-3">
-          <Link
-            to="/questions/create"
-            className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
-          >
-            Create Question
-          </Link>
+          {user?.role === 'admin' && (
+            <Link
+              to="/questions/create"
+              className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
+            >
+              Create Question
+            </Link>
+          )}
           <Link
             to="/practice"
             className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50"

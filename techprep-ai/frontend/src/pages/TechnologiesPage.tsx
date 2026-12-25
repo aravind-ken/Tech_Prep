@@ -1,10 +1,11 @@
 import React from 'react';
-import { useArchiveTechnology, useTechnologies } from '../hooks/useApi';
+import { useAuth, useArchiveTechnology, useTechnologies } from '../hooks/useApi';
 import { getErrorMessage } from '../lib/api';
 import { AlertCircle, Archive, Database, Edit, Loader2, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export default function TechnologiesPage() {
+  const { user } = useAuth();
   const { data, isLoading, error } = useTechnologies();
   const archiveMutation = useArchiveTechnology();
 
@@ -32,13 +33,15 @@ export default function TechnologiesPage() {
             {technologies.length} active technical domain{technologies.length === 1 ? '' : 's'}
           </p>
         </div>
-        <Link
-          to="/technologies/create"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 transition-colors"
-        >
-          <Plus className="h-4 w-4" />
-          Create Technology
-        </Link>
+        {user?.role === 'admin' && (
+          <Link
+            to="/technologies/create"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 transition-colors"
+          >
+            <Plus className="h-4 w-4" />
+            Create Technology
+          </Link>
+        )}
       </div>
 
       {error && (
@@ -55,13 +58,15 @@ export default function TechnologiesPage() {
           <p className="text-slate-500 text-sm mb-4">
             Create your first technology to start organizing interview questions.
           </p>
-          <Link
-            to="/technologies/create"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
-          >
-            <Plus className="h-4 w-4" />
-            Create Technology
-          </Link>
+          {user?.role === 'admin' && (
+            <Link
+              to="/technologies/create"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
+            >
+              <Plus className="h-4 w-4" />
+              Create Technology
+            </Link>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -98,24 +103,26 @@ export default function TechnologiesPage() {
                 >
                   Manage →
                 </Link>
-                <div className="flex items-center gap-1">
-                  <Link
-                    to={`/technologies/${tech.id}/edit`}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50"
-                    title="Edit"
-                  >
-                    <Edit className="h-4 w-4" />
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => handleArchive(tech.id, tech.name)}
-                    disabled={archiveMutation.isPending}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-50"
-                    title="Archive"
-                  >
-                    <Archive className="h-4 w-4" />
-                  </button>
-                </div>
+                {user?.role === 'admin' && (
+                  <div className="flex items-center gap-1">
+                    <Link
+                      to={`/technologies/${tech.id}/edit`}
+                      className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50"
+                      title="Edit"
+                    >
+                      <Edit className="h-4 w-4" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => handleArchive(tech.id, tech.name)}
+                      disabled={archiveMutation.isPending}
+                      className="p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-50"
+                      title="Archive"
+                    >
+                      <Archive className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           ))}

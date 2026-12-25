@@ -29,9 +29,9 @@ app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
     description="TechPrep AI - Technical Interview Preparation Portal",
-    docs_url="/api/docs",
-    redoc_url="/api/redoc",
-    openapi_url="/api/openapi.json",
+    docs_url=None if settings.is_production else "/api/docs",
+    redoc_url=None if settings.is_production else "/api/redoc",
+    openapi_url=None if settings.is_production else "/api/openapi.json",
 )
 
 # Set up CORS middleware
@@ -180,6 +180,19 @@ async def startup_event():
         logger.info("Creating database tables...")
         create_tables()
         logger.info("Database tables created successfully")
+
+        # Seed default admin and learner users on startup
+        try:
+            from app.seed.seed_data import seed_default_users
+            from app.core.db.session import SessionLocal
+
+            db = SessionLocal()
+            try:
+                seed_default_users(db)
+            finally:
+                db.close()
+        except Exception as exc:
+            logger.warning(f"Could not seed default users: {exc}")
 
 
 @app.on_event("shutdown")

@@ -4,9 +4,9 @@ Uses Pydantic Settings for environment-based configuration.
 """
 
 from pathlib import Path
-from pydantic import Field
-from pydantic_settings import BaseSettings
-from typing import List
+from typing import List, Optional
+from pydantic import AliasChoices, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Base directory resolution - relative to project root
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -19,7 +19,10 @@ class Settings(BaseSettings):
     APP_NAME: str = "TechPrep AI"
     APP_VERSION: str = "1.0.0"
     DEBUG: bool = False
-    ENVIRONMENT: str = Field(default="development", alias="ENV")
+    ENVIRONMENT: str = Field(
+        default="development",
+        validation_alias=AliasChoices("ENVIRONMENT", "ENV"),
+    )
 
     # Server
     HOST: str = "0.0.0.0"
@@ -59,9 +62,22 @@ class Settings(BaseSettings):
     # File upload
     MAX_UPLOAD_SIZE: int = 10 * 1024 * 1024  # 10MB
 
-    class Config:
-        env_file = ".env"
-        case_sensitive = False
+    # Optional seed accounts (used by python -m app.seed.seed_data)
+    SEED_ADMIN_EMAIL: Optional[str] = None
+    SEED_ADMIN_PASSWORD: Optional[str] = None
+    SEED_LEARNER_EMAIL: Optional[str] = None
+    SEED_LEARNER_PASSWORD: Optional[str] = None
+
+    @property
+    def is_production(self) -> bool:
+        """True when running in production environment."""
+        return self.ENVIRONMENT.lower() == "production"
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        case_sensitive=False,
+        extra="ignore",
+    )
 
 
 # Singleton instance

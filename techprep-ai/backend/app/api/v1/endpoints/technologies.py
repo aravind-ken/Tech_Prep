@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.db.session import get_db
+from app.core.dependencies import get_admin_user
 from app.core.exceptions import NotFoundError
 from app.models import (
     Category,
@@ -18,6 +19,7 @@ from app.models import (
     Technology,
     TechnologyVisibility,
     Topic,
+    User,
 )
 from app.schemas import TechnologyCreate, TechnologyUpdate
 from app.services import TechnologyService
@@ -92,9 +94,10 @@ async def get_summary_stats(db: Session = Depends(get_db)):
 @technology_routes.post("/", response_model=Dict[str, Any], status_code=status.HTTP_201_CREATED, include_in_schema=False)
 async def create_technology(
     payload: TechnologyCreate,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Create a new technology."""
+    """Create a new technology. Admin only."""
     service = TechnologyService()
     technology = service.create_technology(
         name=payload.name.strip(),
@@ -156,9 +159,10 @@ async def get_technology(
 async def update_technology(
     technology_id: UUID,
     payload: TechnologyUpdate,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Update a technology."""
+    """Update a technology. Admin only."""
     service = TechnologyService()
     technology = service.get_technology(technology_id)
     if technology is None:
@@ -191,9 +195,10 @@ async def update_technology(
 @technology_routes.delete("/{technology_id}")
 async def archive_technology(
     technology_id: UUID,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Archive (soft delete) a technology."""
+    """Archive (soft delete) a technology. Admin only."""
     service = TechnologyService()
     archived = service.archive_technology(technology_id)
     if archived is None:
@@ -207,9 +212,10 @@ async def archive_technology(
 @technology_routes.post("/{technology_id}/restore")
 async def restore_technology(
     technology_id: UUID,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Restore an archived technology."""
+    """Restore an archived technology. Admin only."""
     service = TechnologyService()
     restored = service.restore_technology(technology_id)
     if restored is None:
@@ -223,9 +229,10 @@ async def restore_technology(
 @technology_routes.post("/{technology_id}/activate")
 async def activate_technology(
     technology_id: UUID,
+    current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
-    """Activate a technology."""
+    """Activate a technology. Admin only."""
     service = TechnologyService()
     technology = service.get_technology(technology_id)
     if technology is None:

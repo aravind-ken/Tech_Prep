@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useCreateTechnology, useTechnologies } from '../hooks/useApi';
+import { useAuth, useCreateTechnology, useTechnologies } from '../hooks/useApi';
 import { getErrorMessage } from '../lib/api';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, CheckCircle2, Loader2 } from 'lucide-react';
@@ -31,7 +31,20 @@ const slugify = (val: string) =>
     .replace(/-+/g, '-');
 
 export default function CreateTechnologyPage() {
+  const { user } = useAuth();
   const { data } = useTechnologies();
+
+  if (user?.role !== 'admin') {
+    return (
+      <div className="max-w-2xl mx-auto bg-red-50 border border-red-200 rounded-lg p-6 text-red-700">
+        <p className="font-medium">Admin access required.</p>
+        <p className="text-sm mt-2">Only administrators can create technologies.</p>
+        <Link to="/technologies" className="text-sm underline mt-4 inline-block">
+          Back to technologies
+        </Link>
+      </div>
+    );
+  }
   const createMutation = useCreateTechnology();
   const navigate = useNavigate();
   const [slugTouched, setSlugTouched] = useState(false);

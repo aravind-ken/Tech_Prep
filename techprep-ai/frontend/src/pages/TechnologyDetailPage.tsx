@@ -1,12 +1,6 @@
 import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import {
-  useAllTopics,
-  useCategories,
-  useCreateCategory,
-  useCreateTopic,
-  useTechnologies,
-} from '../hooks/useApi';
+import { useAuth, useAllTopics, useCategories, useCreateCategory, useCreateTopic, useTechnologies } from '../hooks/useApi';
 import { getErrorMessage } from '../lib/api';
 import {
   AlertCircle,
@@ -22,6 +16,7 @@ import {
 
 export default function TechnologyDetailPage() {
   const { slug } = useParams<{ slug: string }>();
+  const { user } = useAuth();
 
   const { data: techData, isLoading: isLoadingTech, error: techError } = useTechnologies();
   const technology = React.useMemo(
@@ -127,13 +122,15 @@ export default function TechnologyDetailPage() {
           >
             View Questions
           </Link>
-          <Link
-            to={`/technologies/${technology.id}/edit`}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 text-sm font-medium text-slate-700 hover:bg-slate-200"
-          >
-            <Edit className="h-4 w-4" />
-            Edit
-          </Link>
+          {user?.role === 'admin' && (
+            <Link
+              to={`/technologies/${technology.id}/edit`}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 text-sm font-medium text-slate-700 hover:bg-slate-200"
+            >
+              <Edit className="h-4 w-4" />
+              Edit
+            </Link>
+          )}
         </div>
       </div>
 
@@ -179,14 +176,16 @@ export default function TechnologyDetailPage() {
       <div>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold text-slate-900">Categories & Topics</h2>
-          <button
-            type="button"
-            onClick={() => setShowAddCat((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
-          >
-            <Plus className="h-4 w-4" />
-            Add Category
-          </button>
+          {user?.role === 'admin' && (
+            <button
+              type="button"
+              onClick={() => setShowAddCat((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
+            >
+              <Plus className="h-4 w-4" />
+              Add Category
+            </button>
+          )}
         </div>
 
         {showAddCat && (
@@ -252,16 +251,18 @@ export default function TechnologyDetailPage() {
                         <p className="text-xs text-slate-500 mt-0.5">{category.description}</p>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setActiveTopicCatId(activeTopicCatId === category.id ? null : category.id)
-                      }
-                      className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 shrink-0"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add Topic
-                    </button>
+                    {user?.role === 'admin' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveTopicCatId(activeTopicCatId === category.id ? null : category.id)
+                        }
+                        className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 shrink-0"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add Topic
+                      </button>
+                    )}
                   </div>
 
                   {activeTopicCatId === category.id && (

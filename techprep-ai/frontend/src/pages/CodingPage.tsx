@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { useAllQuestions, useQuestionOptions } from '../hooks/useApi';
+import { useAllQuestions, useAuth, useQuestionOptions } from '../hooks/useApi';
 import { Code, Loader2, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export default function CodingPage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [difficulty, setDifficulty] = useState('');
   const [technologyId, setTechnologyId] = useState('');
   const { data: options } = useQuestionOptions();
@@ -24,13 +26,15 @@ export default function CodingPage() {
             {questions.length} coding question{questions.length === 1 ? '' : 's'} from PostgreSQL
           </p>
         </div>
-        <Link
-          to="/questions/create"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
-        >
-          <Plus className="h-4 w-4" />
-          Add Coding Question
-        </Link>
+        {isAdmin && (
+          <Link
+            to="/questions/create"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
+          >
+            <Plus className="h-4 w-4" />
+            Add Coding Question
+          </Link>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-3">
